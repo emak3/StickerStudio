@@ -2,13 +2,16 @@ name: IPAを作成
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Config/Base.xcconfig] # バージョンを上げたとき。
 
 permissions:
-  contents: read
+  contents: write # Releaseを作るため。
 
 concurrency:
   group: ipa
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ipa:
@@ -24,7 +27,24 @@ jobs:
         run: scripts/build-ipa.sh
       - uses: actions/upload-artifact@v7
         with:
-          path: build/StickerStudio.ipa
+          path: build/StickerStudio-*.ipa
           archive: false # zipで包まず、IPAのままダウンロードできるようにする。
           if-no-files-found: error
           retention-days: 30
+      - name: Releaseを作成
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ipa=$(ls build/StickerStudio-*.ipa)
+          version=${ipa#build/StickerStudio-}
+          version=${version%.ipa}
+          # 公開済みのバージョンは書き換えない。
+          if gh api "repos/$GH_REPO/releases" --paginate -q '.[].tag_name' | grep -qxF "v$version"; then
+            echo "::notice::$version はReleaseがあるので、作りません。Config/Base.xcconfigのMARKETING_VERSIONを上げてください。"
+          else
+            # AltStoreのソースも一緒に載せる。URLはいつも最新のReleaseを指す。
+            scripts/make-source.py "$ipa" "$GH_REPO" build/apps.json
+            gh release create "v$version" "$ipa" build/apps.json --target "$GITHUB_SHA" --title "Sticker Studio $version" --generate-notes
+          fi

@@ -26,7 +26,11 @@ App Groupは既定で `group.<USM_BUNDLE_ID>` になる。変えるときは `US
 
     scripts/build-ipa.sh
 
-GitHubでも作れる。Actionsの「IPAを作成」で「Run workflow」を押し、終わったら実行結果の画面から `StickerStudio.ipa` をダウンロードする（30日で消える）。
+GitHubでは、`Config/Base.xcconfig` の `MARKETING_VERSION` を上げて `main` にpushすると、IPAを作ってReleaseに載せる。Actionsの「IPAを作成」の「Run workflow」でも動く。Releaseがすでにあるバージョンは上書きせず、IPAを実行結果の画面に30日間だけ置く。
+
+AltStore Classicでは、「Sources」に次のURLを追加すると、インストールと更新ができる。
+
+    https://github.com/emak3/StickerStudio/releases/latest/download/apps.json
 
 - Featherでは、App Groupを含むプロビジョニングプロファイルで署名する。拡張機能（MessagesExtension、ShareExtension）を削除しない。
 - インストール後、ホーム右上の「設定」で「iMessageとの共有」が「利用可能」になっていることを確認する。

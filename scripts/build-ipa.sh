@@ -16,9 +16,10 @@ xcodebuild -quiet "${project[@]}" -destination 'generic/platform=iOS' -derivedDa
   -clonedSourcePackagesDirPath "${PACKAGES:-$work/packages}" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SYMROOT="$work/products" build
 
-group=$(xcodebuild "${project[@]}" -clonedSourcePackagesDirPath "${PACKAGES:-$work/packages}" -showBuildSettings 2>/dev/null \
-  | awk '$1 == "USM_APP_GROUP" { print $3; exit }')
-[[ -n "$group" ]] || { print -u2 "USM_APP_GROUPを取得できませんでした"; exit 1; }
+settings=$(xcodebuild "${project[@]}" -clonedSourcePackagesDirPath "${PACKAGES:-$work/packages}" -showBuildSettings 2>/dev/null)
+setting() { awk -v key="$1" '$1 == key { print $3; exit }' <<< "$settings" }
+group=$(setting USM_APP_GROUP) version=$(setting MARKETING_VERSION)
+[[ -n "$group" && -n "$version" ]] || { print -u2 "USM_APP_GROUPかMARKETING_VERSIONを取得できませんでした"; exit 1; }
 sed "s/\$(USM_APP_GROUP)/$group/" Config/App.entitlements > "$work/app.entitlements"
 
 mkdir "$work/Payload"
@@ -29,7 +30,7 @@ for target in "$app"/PlugIns/*.appex "$app"; do
 done
 codesign --verify --deep --strict "$app"
 
-ipa="${out:A}/StickerStudio.ipa"
+ipa="${out:A}/StickerStudio-$version.ipa"
 rm -f "$ipa"
 (cd "$work" && zip -qry "$ipa" Payload)
 print "作成しました: $ipa"
