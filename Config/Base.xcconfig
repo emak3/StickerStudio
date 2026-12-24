@@ -1,0 +1,14 @@
+// ここだけ変更すれば、Bundle ID・App Group・署名チームが全ターゲットに反映されます。
+// 個人用の値は Config/Local.xcconfig に書くと、このファイルを変更せずに上書きできます。
+USM_BUNDLE_ID = jp.example.UniversalStickerManager
+USM_APP_GROUP = group.$(USM_BUNDLE_ID)
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+IPHONEOS_DEPLOYMENT_TARGET = 26.0
+SWIFT_VERSION = 6.0
+TARGETED_DEVICE_FAMILY = 1,2
+
+#include? "Local.xcconfig"

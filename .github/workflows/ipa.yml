@@ -1,0 +1,30 @@
+name: IPAを作成
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: ビルド
+        run: scripts/build-ipa.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/StickerStudio.ipa
+          archive: false # zipで包まず、IPAのままダウンロードできるようにする。
+          if-no-files-found: error
+          retention-days: 30

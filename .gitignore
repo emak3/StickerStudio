@@ -1,0 +1,6 @@
+build/
+Config/Local.xcconfig
+xcuserdata/
+.DS_Store
+# 市販のスタンプが写っているので、手元だけに置く。
+docs/screenshots/main-pages/
