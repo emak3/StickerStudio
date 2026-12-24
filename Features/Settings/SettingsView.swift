@@ -5,11 +5,19 @@ struct SettingsView: View {
     @Environment(LibraryStore.self) private var library
     @AppStorage("autoPublishToiMessage") private var autoPublish = false
     @State private var usage: StorageUsage?
+    @State private var icon = AppIcon.current
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
+                if UIApplication.shared.supportsAlternateIcons {
+                    Section {
+                        NavigationLink { AppIconView(icon: $icon) } label: {
+                            LabeledContent("アプリアイコン") { Image(icon.preview).resizable().frame(width: 32, height: 32).accessibilityLabel(icon.name) }
+                        }
+                    }
+                }
                 Section("ストレージ") {
                     NavigationLink { StorageView(usage: $usage) } label: {
                         LabeledContent("使用量", value: usage?.total.formattedBytes ?? "計算中…")

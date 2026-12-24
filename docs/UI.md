@@ -66,6 +66,8 @@
 - 本体は `Resources/AppIcon.icon`。Icon Composerで開いて編集する。奥からシール、顔、めくれた角の3層で、光と影はシステムに任せる。
 - iMessage拡張の横長の画像は、`swift scripts/make-icons.swift` で本体の層から作る。
 - 名前は「Sticker Studio」。プロジェクト名とBundle IDは、保存済みのデータを引き継ぐため `UniversalStickerManager` のまま。
+- 設定の「アプリアイコン」で12種類から選べる（`AppIconView`）。標準以外は `scripts/make-app-icons.py` が `AppIcon.icon` を元に作る。増やすときは、このスクリプトと `AppIcon` に足す。どれも同じシールの顔とめくれた角にそろえる。
+- Icon Composer形式のアイコンは、1つでIPAが約5MB増える。Xcodeが1024pxの完成画像を、外観3種とiPhone、iPad用に入れるため。絵を単純にしても、`actool` の指定を変えても、ほとんど減らない。
 
 ## 触って楽しいところ
 

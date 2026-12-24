@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 @testable import UniversalStickerManager
 
 /// 画面の並べ方、テンプレート、パックの色合いのテスト。
@@ -269,5 +270,16 @@ import Testing
         for point in [CGPoint(x: 100, y: 100), CGPoint(x: 120, y: 130), CGPoint(x: 80, y: 50), CGPoint(x: 160, y: 50)] { #expect(region.contains(point), "\(point)") }
         #expect(!region.contains(CGPoint(x: 120, y: 200)) && pose.isPet && pose.eyes.count == 2)
         #expect(HeadFinder.pet(eyes: (.zero, .zero), nose: .zero, ears: []) == nil)
+    }
+}
+
+/// 選べるアイコンは、ビルドに入っていて、見本もある。
+@Suite @MainActor struct AppIconTests {
+    @Test func everyIconIsBundled() throws {
+        let icons = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])
+        let alternates = try #require(icons["CFBundleAlternateIcons"] as? [String: Any])
+        #expect(Set(alternates.keys) == Set(AppIcon.allCases.compactMap(\.alternateName)))
+        for icon in AppIcon.allCases { #expect(UIImage(named: icon.preview) != nil, "\(icon.preview)がない") }
+        #expect(AppIcon.colors + AppIcon.designs == AppIcon.allCases)
     }
 }
