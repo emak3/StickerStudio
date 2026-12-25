@@ -28,7 +28,6 @@ struct ExportSheet: View {
                 case .whatsApp: WhatsAppExportView(environment: environment, packs: request.packs)
                 }
             }
-            .background(DS.Palette.background)
             .navigationTitle("書き出し").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("閉じる", systemImage: "xmark") { dismiss() } }
@@ -40,7 +39,7 @@ struct ExportSheet: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: platform)
+        .feedback(.selection, trigger: platform)
     }
 }
 
@@ -171,7 +170,7 @@ struct ConvertedStickerView: View {
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
 
     var body: some View {
-        if isAnimated && playsAnimatedImages {
+        if isAnimated && playsAnimatedImages && Preferences.shared.playsStickers {
             AnimatedStickerView(url: url)
         } else if let image = UIImage(contentsOfFile: url.path) {
             Image(uiImage: image).resizable().scaledToFit()

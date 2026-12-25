@@ -20,16 +20,37 @@ struct Checkerboard: View {
     }
 }
 
-/// 画像のまわりの地。画像の色をぼかして敷き、上に浮くガラスに映す。書き出す画像には含めない。
+/// 画像のまわりの机。敷くものは設定で選ぶ。書き出す画像には含めない。
 private struct Workspace: View {
     let image: CGImage?
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
 
     var body: some View {
-        DS.Palette.studio.overlay {
-            if let image, !reducesTransparency { Image(decorative: image, scale: 1).resizable().scaledToFill().scaleEffect(1.4).blur(radius: 60).opacity(0.45) }
+        switch Preferences.shared.desk {
+        case .mat: CuttingMat()
+        case .image:
+            DS.Palette.studio.overlay {
+                if let image, !reducesTransparency { Image(decorative: image, scale: 1).resizable().scaledToFill().scaleEffect(1.4).blur(radius: 60).opacity(0.45) }
+            }
+            .clipped()
+        case .plain: DS.Palette.studio
         }
-        .clipped()
+    }
+}
+
+/// カッティングマット。細い方眼と、5マスごとの太い線がある。
+private struct CuttingMat: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Paper.mat))
+            for (step, width) in [(16.0, 0.5), (80.0, 1.2)] {
+                let lines = Path { path in
+                    for x in stride(from: 0, through: size.width, by: step) { path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height)) }
+                    for y in stride(from: 0, through: size.height, by: step) { path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y)) }
+                }
+                context.stroke(lines, with: .color(Paper.matLine), lineWidth: width)
+            }
+        }
     }
 }
 
@@ -81,10 +102,10 @@ struct EditorCanvas: View {
         }
         .background { Workspace(image: model.layerThumbnails[StickerLayer.subjectID]).accessibilityHidden(true) }
         .onChange(of: model.tool) { trail = [] }
-        .sensoryFeedback(.alignment, trigger: guides.x) { $1 != nil }
-        .sensoryFeedback(.alignment, trigger: guides.y) { $1 != nil }
-        .sensoryFeedback(.alignment, trigger: angleGuide) { $1 != nil }
-        .sensoryFeedback(trigger: model.performance != nil) { $1 ? .start : .stop }
+        .feedback(.alignment, trigger: guides.x) { $1 != nil }
+        .feedback(.alignment, trigger: guides.y) { $1 != nil }
+        .feedback(.alignment, trigger: angleGuide) { $1 != nil }
+        .sensoryFeedback(trigger: model.performance != nil) { !Preferences.shared.vibrates ? nil : $1 ? .start : .stop }
         .dropDestination(for: Data.self) { items, _ in
             let files = items.compactMap { data -> URL? in
                 let url = URL.temporaryDirectory.appending(path: TemporaryFiles.dropPrefix + UUID().uuidString)

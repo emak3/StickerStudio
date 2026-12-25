@@ -7,13 +7,20 @@ enum Paper {
     /// はがすと見える、つるつるの剥離紙。
     static let liner = tone((0.965, 0.89, 0.69), (0.66, 0.59, 0.42))
     static let linerLine = tone((0.90, 0.79, 0.53), (0.55, 0.48, 0.32))
-    /// シール帳のページ。暗い画面では、黒い紙のシール帳にする。
-    static let leaf = tone((0.985, 0.975, 0.95), (0.17, 0.165, 0.16))
-    static let underLeaf = tone((0.92, 0.905, 0.87), (0.12, 0.115, 0.11))
-    static let dot = tone((0.80, 0.78, 0.73), (0.30, 0.295, 0.285))
+    /// 編集画面に敷く、カッティングマット。
+    static let mat = tone((0.70, 0.81, 0.76), (0.09, 0.19, 0.16))
+    static let matLine = tone((0.80, 0.89, 0.85), (0.15, 0.27, 0.23))
+    /// 手帳のページ。色は設定で選ぶ。暗い画面では、黒い紙の手帳にする。
+    @MainActor static var leaf: Color { page(1) }
+    @MainActor static var underLeaf: Color { page(0.92) }
+    @MainActor static var dot: Color { page(0.8, dark: 1.8) }
     static let hole = tone((0.45, 0.42, 0.38), (0.03, 0.03, 0.03))
     static let label = tone((0.985, 0.985, 0.985), (0.88, 0.88, 0.87))
-    fileprivate static let metal = [0.97, 0.78, 0.5, 0.82, 0.62].map { Color(white: $0) }
+
+    @MainActor private static func page(_ scale: Double, dark: Double? = nil) -> Color {
+        let paper = Preferences.shared.paper, light = paper.light, night = paper.dark, dark = dark ?? scale * 0.8 + 0.2 * (scale == 1 ? 1 : 0.4)
+        return tone((light.0 * scale, light.1 * scale, light.2 * scale), (night.0 * dark, night.1 * dark, night.2 * dark))
+    }
 
     private static func tone(_ light: (Double, Double, Double), _ dark: (Double, Double, Double)) -> Color {
         Color(uiColor: UIColor { let c = $0.userInterfaceStyle == .dark ? dark : light; return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1) })
@@ -25,13 +32,26 @@ extension View {
     func flattened(margin: CGFloat) -> some View { padding(margin).drawingGroup().padding(-margin) }
 }
 
-/// ページの点線。長いページでも軽いよう、小さな絵を敷き詰める。
-struct PageDots: View {
-    private static let tile = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 12)).image { context in
-        context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 1.3, height: 1.3))
-    }.withRenderingMode(.alwaysTemplate)
+/// 紙に印刷した罫線。長いページでも軽いよう、小さな絵を敷き詰める。
+struct PageLines: View {
+    let ruling: PageRuling
+    private static let tiles: [PageRuling: UIImage] = Dictionary(uniqueKeysWithValues: PageRuling.allCases.map { ruling in
+        let side: CGFloat = switch ruling { case .dots, .plain: 12; case .grid: 16; case .lines: 26 }
+        return (ruling, UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            switch ruling {
+            case .dots: context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 1.3, height: 1.3))
+            case .grid: context.fill(CGRect(x: 0, y: 0, width: side, height: 0.5)); context.fill(CGRect(x: 0, y: 0, width: 0.5, height: side))
+            case .lines: context.fill(CGRect(x: 0, y: side - 0.6, width: side, height: 0.6))
+            case .plain: break
+            }
+        })
+    })
 
-    var body: some View { Image(decorative: Self.tile.cgImage!, scale: Self.tile.scale).renderingMode(.template).resizable(resizingMode: .tile).foregroundStyle(Paper.dot).accessibilityHidden(true) }
+    var body: some View {
+        if ruling != .plain, let tile = Self.tiles[ruling], let image = tile.cgImage {
+            Image(decorative: image, scale: tile.scale).renderingMode(.template).resizable(resizingMode: .tile).foregroundStyle(Paper.dot).accessibilityHidden(true)
+        }
+    }
 }
 
 /// 綴じた側へ、紙が沈む影。
@@ -81,15 +101,15 @@ struct PunchHole: View {
     }
 }
 
-/// 紙の表。点線、ざらつき、綴じた側の影、リングの穴。
+/// 紙の表。罫線、ざらつき、綴じた側の影、リングの穴。
 struct PageFace: View {
     let rings: [CGFloat]
     var isLeft = false
-    var hasDots = true
+    var isPrinted = true
 
     var body: some View {
         Paper.leaf
-            .overlay { if hasDots { PageDots().padding(isLeft ? .trailing : .leading, 24).padding(10) } }
+            .overlay { if isPrinted { PageLines(ruling: Preferences.shared.ruling).padding(isLeft ? .trailing : .leading, 24).padding(10) } }
             .overlay { Grain(isCoarse: false) }
             .overlay(alignment: isLeft ? .trailing : .leading) { BindingShade().scaleEffect(x: isLeft ? -1 : 1) }
             .overlay(alignment: isLeft ? .topTrailing : .topLeading) {
@@ -102,7 +122,7 @@ struct PageFace: View {
 /// 何も貼っていない、紙の裏。
 struct PageBack: View {
     let rings: [CGFloat]
-    var body: some View { PageFace(rings: rings, isLeft: true, hasDots: false).allowsHitTesting(false) }
+    var body: some View { PageFace(rings: rings, isLeft: true, isPrinted: false).allowsHitTesting(false) }
 }
 
 /// 金属のリングの、手前に見える半分。両端は穴の奥へ沈む。
@@ -111,7 +131,7 @@ struct RingWire: View {
     var thickness: CGFloat = 5.5
 
     var body: some View {
-        Capsule().fill(LinearGradient(colors: Paper.metal, startPoint: .top, endPoint: .bottom))
+        Capsule().fill(LinearGradient(colors: Preferences.shared.ring.colors, startPoint: .top, endPoint: .bottom))
             .overlay { LinearGradient(stops: [.init(color: .black.opacity(0.5), location: 0), .init(color: .clear, location: 0.22), .init(color: .clear, location: 0.78), .init(color: .black.opacity(0.5), location: 1)], startPoint: .leading, endPoint: .trailing).clipShape(.capsule) }
             .frame(width: length, height: thickness).shadow(color: .black.opacity(0.35), radius: 1.5, y: thickness * 0.35)
     }
@@ -125,18 +145,18 @@ struct BinderRing: View {
     var body: some View { RingWire(length: length, thickness: thickness).background(alignment: .trailing) { PunchHole(diameter: thickness * 1.6).offset(x: thickness * 0.4) } }
 }
 
-/// 表紙の厚紙。色はパックの絵から取る。
+/// 表紙の厚紙。色は、パックの絵から取る。
 struct CoverBoard: View {
     /// 閉じた表紙か、開いて見える右と左の内側か。
     enum Form { case closed, openRight, openLeft }
-    let tone: URL
+    let tone: CoverTone
     var form = Form.closed
     @Environment(\.colorScheme) private var colorScheme
     private static let radius: CGFloat = 14
 
     var body: some View {
         let isLeft = form == .openLeft, shape = LeafShape(isLeft: isLeft, radius: Self.radius)
-        PackBackdrop(url: tone).saturation(colorScheme == .dark ? 1.9 : 2.4).brightness(colorScheme == .dark ? 0.14 : -0.1)
+        Desk(tone: tone).boardColor(colorScheme)
             .overlay { Grain(isCoarse: true) }
             .overlay(alignment: isLeft ? .trailing : .leading) {
                 if form == .closed {
@@ -156,10 +176,51 @@ struct CoverBoard: View {
 /// 表紙に貼った、名前のラベル。
 struct CoverLabel: View {
     let title: String
-    var font = Font.title2.bold()
+    var style = Font.TextStyle.title2
 
     var body: some View {
-        Text(title).font(font).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).foregroundStyle(DS.Palette.ink)
+        Text(title).font(.notebook(style)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).foregroundStyle(DS.Palette.ink)
             .padding(.horizontal, DS.Space.m).padding(.vertical, DS.Space.s).background(Paper.label, in: .rect(cornerRadius: 5)).shadow(color: .black.opacity(0.22), radius: 1.5, y: 1)
+    }
+}
+
+/// 手帳を置く机。手帳の色を引き立てるよう、表紙より淡くする。
+struct Desk: View {
+    let tone: CoverTone
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        switch tone { case .pack(let url): PackBackdrop(url: url); case .craft: PackTone(hue: 0.095).color(colorScheme) }
+    }
+}
+
+extension View {
+    /// 机の淡い色を、厚紙の濃さにする。
+    func boardColor(_ scheme: ColorScheme) -> some View { saturation(scheme == .dark ? 1.9 : 2.4).brightness(scheme == .dark ? 0.14 : -0.1) }
+}
+
+/// 表紙の色の決め方。
+enum CoverTone: Hashable {
+    /// パックの絵から取る。
+    case pack(URL)
+    /// 手帳のデザインを選ぶときの見本。
+    case craft
+}
+
+/// シールの台紙。上に、店でつるすための穴がある。
+struct SheetBoard: View {
+    private static let radius: CGFloat = 12, hole = CGSize(width: 34, height: 8)
+
+    var body: some View {
+        Rectangle().fill(Paper.vinyl).mask {
+            GeometryReader { proxy in
+                Path {
+                    $0.addRoundedRect(in: CGRect(origin: .zero, size: proxy.size), cornerSize: CGSize(width: Self.radius, height: Self.radius), style: .continuous)
+                    $0.addPath(Capsule().path(in: CGRect(x: (proxy.size.width - Self.hole.width) / 2, y: 9, width: Self.hole.width, height: Self.hole.height)))
+                }
+                .fill(style: FillStyle(eoFill: true))
+            }
+        }
+        .compositingGroup().shadow(color: .black.opacity(0.2), radius: 1, y: 1).shadow(DS.Shadow.cut).accessibilityHidden(true)
     }
 }

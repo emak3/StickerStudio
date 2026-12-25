@@ -98,7 +98,9 @@ private struct ImagePickerModifier: ViewModifier {
             .photosPicker(isPresented: presented(.photos), selection: $items, maxSelectionCount: allowsMultiple ? 100 : 1,
                           selectionBehavior: .ordered, matching: allowsVideo ? .any(of: [.images, .videos]) : .images, preferredItemEncoding: .current)
             .fileImporter(isPresented: presented(.files), allowedContentTypes: [.image], allowsMultipleSelection: allowsMultiple) { result in
-                guard case .success(let urls) = result, !urls.isEmpty else { return }
+                let urls: [URL]
+                do { urls = try result.get() } catch { errorMessage = "ファイルを開けませんでした。\(error.localizedDescription)"; return }
+                guard !urls.isEmpty else { return }
                 load(urls) { url in
                     let isScoped = url.startAccessingSecurityScopedResource()
                     defer { if isScoped { url.stopAccessingSecurityScopedResource() } }

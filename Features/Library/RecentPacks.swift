@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 最近のパック。横に並べ、全体はライブラリで見る。
+/// 最近のパック。全体はライブラリで見る。
 struct RecentPacks<Route: Hashable>: View {
     let environment: AppEnvironment
     let zoom: Namespace.ID
@@ -10,26 +10,19 @@ struct RecentPacks<Route: Hashable>: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        if !library.recent.isEmpty {
-            PageSection(title: "最近のパック") {
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: DS.Grid.wideGap) {
-                        ForEach(library.recent) { located in
-                            NavigationLink(value: route(located.id)) {
-                                PackTile(located: located, isPublished: library.publishedIDs.contains(located.id), isSentToWhatsApp: library.whatsAppIDs.contains(located.id))
-                            }
-                            .buttonStyle(TileButtonStyle())
-                            .matchedTransitionSource(id: located.id, in: zoom)
-                            .packActions(located, environment: environment)
-                            .frame(width: 150)
-                        }
-                    }
-                    .scrollTargetLayout()
+        VStack(alignment: .leading, spacing: 0) {
+            Button { router.showLibrary() } label: { ShowAllHeading(title: "最近のパック") }.buttonStyle(.plain).accessibilityLabel("最近のパック、すべて表示")
+            .padding(.horizontal, DS.Space.margin)
+            SideRow(spacing: DS.Space.l) {
+                ForEach(library.recent.prefix(10)) { located in
+                NavigationLink(value: route(located.id)) {
+                    PackTile(located: located, isPublished: library.publishedIDs.contains(located.id), isSentToWhatsApp: library.whatsAppIDs.contains(located.id))
                 }
-                .contentMargins(.horizontal, DS.Space.margin, for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
-            } trailing: {
-                Button { router.showLibrary() } label: { ShowAllLabel() }.accessibilityLabel("パックをすべて表示")
+                .buttonStyle(TileButtonStyle()).dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .matchedTransitionSource(id: route(located.id), in: zoom)
+                .packActions(located, environment: environment)
+                .frame(width: 150)
+                }
             }
         }
     }

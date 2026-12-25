@@ -200,6 +200,6 @@ struct FrameStrip: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: model.frameIndex)
+        .feedback(.selection, trigger: model.frameIndex)
     }
 }

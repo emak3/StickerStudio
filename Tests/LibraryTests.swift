@@ -183,6 +183,34 @@ import Testing
         #expect(inbox.take() == nil)
     }
 
+    /// 共有シートが預けるのと、本体が取り出すのが重なっても、リンクを失わない。
+    @Test func inboxLosesNothingWhenUsedAtOnce() async throws {
+        for _ in 0..<40 {
+            let inbox = SharedInbox(layout: StorageLayout(root: try Fixtures.temporaryDirectory()))
+            for index in 0..<5 { try inbox.put("first\(index)") }
+            async let puts: Void = Task.detached { for index in 0..<5 { try inbox.put("next\(index)") } }.value
+            async let takes = Task.detached { (0..<5).compactMap { _ in inbox.take() } }.value
+            try await puts
+            var all = await takes
+            while let link = inbox.take() { all.append(link) }
+            #expect(all.count == 10 && Set(all).count == 10)
+        }
+    }
+
+    /// フォルダを読めないときは、空のライブラリとして扱わずに知らせる。iMessageに追加済みのデータも消さない。
+    @Test func unreadableLibraryIsNotEmpty() async throws {
+        let layout = StorageLayout(root: try Fixtures.temporaryDirectory()), id = UUID(), files = FileManager.default
+        try layout.createDirectories()
+        try files.createDirectory(at: layout.pack(id), withIntermediateDirectories: true)
+        try files.createDirectory(at: layout.iMessagePack(id), withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: layout.packs.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: layout.packs.path) }
+        let library = FileStickerLibrary(layout: layout) { _ in [] }
+        await #expect(throws: (any Error).self) { try await library.loadPacks() }
+        await #expect(throws: (any Error).self) { try await library.verifyIntegrity() }
+        #expect(files.fileExists(atPath: layout.iMessagePack(id).path))
+    }
+
     /// 作り直せるものだけをバックアップから外し、スタンプは含めたままにする。
     @Test func onlyRebuildableFilesAreLeftOutOfBackups() throws {
         let layout = StorageLayout(root: try Fixtures.temporaryDirectory())

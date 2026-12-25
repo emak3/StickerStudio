@@ -10,16 +10,29 @@ struct SharedInbox: Sendable {
 
     func put(_ text: String) throws {
         try FileManager.default.createDirectory(at: layout.inbox, withIntermediateDirectories: true)
-        let items = items().filter { $0.text != text } + [Item(text: text, receivedAt: .now)]
-        try JSONFile.write(Array(items.suffix(Self.maxItems)), to: file)
+        try alone {
+            let items = items().filter { $0.text != text } + [Item(text: text, receivedAt: .now)]
+            try JSONFile.write(Array(items.suffix(Self.maxItems)), to: file)
+        }
     }
 
     /// 最も古いものを取り出して消す。読めないファイルも残さない。
     func take() -> String? {
-        var items = items()
-        let first = items.isEmpty ? nil : items.removeFirst()
-        if items.isEmpty || (try? JSONFile.write(items, to: file)) == nil { try? FileManager.default.removeItem(at: file) }
-        return first?.text
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return try? alone {
+            var items = items()
+            let first = items.isEmpty ? nil : items.removeFirst()
+            if items.isEmpty || (try? JSONFile.write(items, to: file)) == nil { try? FileManager.default.removeItem(at: file) }
+            return first?.text
+        }
+    }
+
+    /// 読んでから書き終えるまで、共有シートと本体が同時に触れないようにする。
+    private func alone<Value>(_ body: () throws -> Value) throws -> Value {
+        var failure: NSError?, result: Result<Value, any Error>?
+        NSFileCoordinator().coordinate(writingItemAt: file, error: &failure) { _ in result = Result(catching: body) }
+        if let failure { throw failure }
+        return try result!.get()
     }
 
     private func items() -> [Item] {

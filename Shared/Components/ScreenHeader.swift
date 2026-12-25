@@ -10,11 +10,7 @@ struct ScreenHeader<Title: View, Actions: View>: View {
     var body: some View {
         HStack(spacing: DS.Space.m) {
             title.frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 0) { actions }
-                .labelStyle(.iconOnly).font(.title3).foregroundStyle(.primary)
-                .menuStyle(.button).buttonStyle(HeaderButtonStyle())
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            HeaderActions { actions }
         }
         .padding(.horizontal, DS.Space.margin).padding(.top, DS.Space.s)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -23,6 +19,19 @@ struct ScreenHeader<Title: View, Actions: View>: View {
             let hidden = min(max(-y / max(proxy.size.height, 1), 0), 1)
             return content.blur(radius: hidden * 8).opacity(1 - hidden).offset(y: -max(y, 0))
         }
+    }
+}
+
+/// 見出しの右に置く、ボタンの組。
+struct HeaderActions<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 0) { content }
+            .labelStyle(.iconOnly).font(.title3).foregroundStyle(.primary)
+            .menuStyle(.button).buttonStyle(HeaderButtonStyle())
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 

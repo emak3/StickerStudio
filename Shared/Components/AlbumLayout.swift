@@ -41,4 +41,15 @@ struct AlbumLayout: Equatable {
         let page = pages.lastIndex { $0.lowerBound <= index } ?? 0
         return isSpread ? page - page % 2 : page
     }
+
+    /// 各ページのスタンプの場所。手帳と同じ座標で、開いていないページの分も返す。
+    func cells(count: Int, heading: CGFloat) -> [CGRect] {
+        let used = cell * CGFloat(columns) + Self.gap * CGFloat(columns - 1), room = frame.leaf.width - BinderFrame.binding - Self.outer
+        return pages(count: count, hasNote: false).enumerated().flatMap { page, range -> [CGRect] in
+            guard range.upperBound <= count else { return [] }
+            let isLeft = isSpread && page.isMultiple(of: 2), leaf = isLeft ? frame.leftLeaf : frame.leaf, gap = page == 0 ? firstRowGap : rowGap
+            let x = leaf.minX + (isLeft ? Self.outer : BinderFrame.binding) + (room - used) / 2, y = leaf.minY + Self.edge + (page == 0 ? heading : 0)
+            return (0..<range.count).map { CGRect(x: x + CGFloat($0 % columns) * (cell + Self.gap), y: y + CGFloat($0 / columns) * (cell + gap), width: cell, height: cell) }
+        }
+    }
 }

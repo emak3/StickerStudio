@@ -110,7 +110,7 @@ struct GestureSurface: UIViewRepresentable {
             let point = recognizer.location(in: recognizer.view)
             onEvent(.longPress(point))
             guard !menu().isEmpty else { return }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            UIImpactFeedbackGenerator(style: .medium).tap()
             interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
         }
 

@@ -50,7 +50,7 @@ struct PackEditorView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isWide = $0 }
         .navigationTitle(located.pack.title).navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(located) }
-        .sensoryFeedback(.selection, trigger: selection)
+        .feedback(.selection, trigger: selection)
         .overlay { if let activity { ActivityOverlay(message: activity, onCancel: applying.map { task in { task.cancel() } }) } }
         .navigationBarBackButtonHidden(activity != nil)
         .imagePicker($imageSource, allowsMultiple: purpose == .add || purpose == .animation) { handle($0, located) }
@@ -97,7 +97,7 @@ struct PackEditorView: View {
             PastedSticker(sticker: sticker, located: located)
                 .overlay(alignment: .topTrailing) { if isSelecting { SelectionMark(isSelected: selection.contains(sticker.id)) } }
                 .overlay(alignment: .bottomTrailing) {
-                    if isDraft { OpticalIcon("pencil").font(.caption.bold()).foregroundStyle(DS.Palette.ink).frame(width: 26, height: 26).background(DS.Palette.signal, in: .circle) }
+                    if isDraft { DraftMark() }
                 }
                 .contentShape(.rect)
         }

@@ -83,15 +83,27 @@ private struct NavigationBarRestorer: UIViewControllerRepresentable {
 /// タブと画面の移動。別のタブの画面を開くときに使う。
 @MainActor @Observable
 final class AppRouter {
-    enum Tab: Hashable { case home, studio, library }
+    enum Tab: String, CaseIterable, Hashable {
+        case home, studio, library
+        var title: String { switch self { case .home: "ホーム"; case .studio: "スタジオ"; case .library: "ライブラリ" } }
+    }
 
-    var tab = Tab.home
+    var tab = Preferences.shared.startTab
     var homePath: [HomeRoute] = []
     var studioPath: [StudioRoute] = []
     var libraryPath: [UUID] = []
     var importRequest: ImportRequest?
     var libraryFilter = LibraryFilter.all
     private var pending: UUID?
+
+    /// タブバーの選択。開いているタブをもう一度押したときは、そのタブの最初に戻る。
+    var selection: Tab {
+        get { tab }
+        set {
+            guard newValue == tab else { tab = newValue; return }
+            switch tab { case .home: homePath = []; case .studio: studioPath = []; case .library: libraryPath = [] }
+        }
+    }
 
     /// ライブラリの一覧を、絞り込まずに開く。
     func showLibrary() {

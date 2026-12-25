@@ -15,7 +15,11 @@ enum DS {
     }
 
     enum Radius {
+        /// 絵の見本。Appleミュージックのジャケットのように、小さく丸める。
+        static let art: CGFloat = 9
         static let small: CGFloat = 10
+        /// ホームのカード。
+        static let card: CGFloat = 14
         static let medium: CGFloat = 18
         static let large: CGFloat = 28
     }
@@ -24,14 +28,11 @@ enum DS {
         /// 指で押せる最小の大きさ。
         static let touch: CGFloat = 44
         static let button: CGFloat = 50
-        static let templateWidth: CGFloat = 172
     }
 
     enum Grid {
         static let gap: CGFloat = 12
         static let wideGap: CGFloat = 16
-        /// 画像を詰めて並べるとき。
-        static let denseGap: CGFloat = 10
     }
 
     enum Palette {
@@ -68,16 +69,18 @@ enum DS {
         static let sticker = Shadow(color: .black.opacity(0.22), radius: 12, y: 6)
         /// 並べたシール。白い縁が、白い地の上でも見えるようにする。
         static let cut = Shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+        /// 棚に置いた手帳。
+        static let book = Shadow(color: .black.opacity(0.24), radius: 9, y: 6)
         /// ホームのカード。
-        static let card = Shadow(color: .black.opacity(0.13), radius: 16, y: 6)
+        static let card = Shadow(color: .black.opacity(0.16), radius: 16, y: 10)
     }
 }
 
-/// 見出しの段階。システムの書体を使い、文字サイズの設定に合わせる。
+/// 見出しの段階。システムの書体を使い、文字サイズの設定に合わせる。手で書いた文字は、紙やラベルの上だけに使う。
 struct HeadlineStyle: ViewModifier {
     enum Level {
         case title, section
-        var font: Font { switch self { case .title: .largeTitle.bold(); case .section: .title2.bold() } }
+        var font: Font { switch self { case .title: .largeTitle.bold(); case .section: .title3.bold() } }
     }
 
     let level: Level

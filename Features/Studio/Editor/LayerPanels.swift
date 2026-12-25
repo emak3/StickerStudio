@@ -257,6 +257,7 @@ struct LayerThumbnail: View {
 /// レイヤーの一覧。手前にあるものを上に並べる。右端のつまみを動かすと、重なり順が変わる。
 struct LayersPanel: View {
     let model: StickerEditorModel
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         List {
@@ -273,11 +274,11 @@ struct LayersPanel: View {
                 HStack(spacing: DS.Space.m) {
                     if layer.isClipped { Image(systemName: LayerAction.clip.symbol(layer)).foregroundStyle(.secondary).accessibilityLabel("下のレイヤーの形で切り抜き") }
                     LayerThumbnail(model: model, layer: layer)
-                    Text(layer.title).font(.body).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    Text(layer.title).font(.body).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     if layer.groupID != nil { Image(systemName: "link").font(.caption).foregroundStyle(.secondary).accessibilityLabel("グループ") }
                     if layer.mask != nil { Image(systemName: LayerAction.mask.symbol(layer)).font(.caption).foregroundStyle(.secondary).accessibilityLabel("マスクあり") }
                     Spacer(minLength: 0)
-                    if isSelected { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(DS.Palette.active).accessibilityHidden(true) }
+                    if isSelected { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(DS.Palette.active).dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true) }
                 }
                 .frame(minHeight: 60).contentShape(.rect)
             }

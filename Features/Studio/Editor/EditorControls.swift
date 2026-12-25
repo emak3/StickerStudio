@@ -44,9 +44,10 @@ struct StudioIcon: View {
 /// 設定パネルの中のボタン。札と同じ形と高さにそろえる。
 struct StudioButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.subheadline.weight(.semibold)).lineLimit(1)
+        configuration.label.font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             .foregroundStyle(configuration.role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
             .padding(.horizontal, DS.Space.m).frame(minWidth: DS.Size.touch, minHeight: DS.Size.touch)
             .pressable(isEnabled: isEnabled).contentShape(.rect)
@@ -159,10 +160,10 @@ struct ParameterDeck: View {
                 }
                 .frame(minHeight: DS.Size.touch)
                 .id(current.id)
-                .sensoryFeedback(.selection, trigger: current.neutral.map { current.value.wrappedValue > $0 } ?? false)
+                .feedback(.selection, trigger: current.neutral.map { current.value.wrappedValue > $0 } ?? false)
             }
         }
-        .sensoryFeedback(.selection, trigger: memory.selected[key])
+        .feedback(.selection, trigger: memory.selected[key])
         .alert(typing?.title ?? "", isPresented: Binding(get: { typing != nil }, set: { if !$0 { typing = nil } }), presenting: typing) { parameter in
             TextField("数値", text: $typed).keyboardType(.numbersAndPunctuation)
             Button("キャンセル", role: .cancel) {}

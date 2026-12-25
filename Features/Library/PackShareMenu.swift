@@ -39,7 +39,7 @@ private struct PackActions: ViewModifier {
                 Divider()
                 Button("パックを削除", systemImage: "trash", role: .destructive) { pendingDeletion = located }
             }
-            .sensoryFeedback(.success, trigger: copiedCount)
+            .feedback(.success, trigger: copiedCount)
             .deletionDialog(for: located, pending: $pendingDeletion) { id in Task { await library.delete(id) } }
             .sheet(item: $exporting, onDismiss: library.refreshPublished) { ExportSheet(environment: environment, request: $0) }
     }

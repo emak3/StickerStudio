@@ -16,6 +16,10 @@ struct CollectionScreen: View {
     @State private var position = ScrollPosition(edge: .top)
     @State private var width: CGFloat = 400
     @FocusState private var isTyping: Bool
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// 縦の長さは幅に対する割合で決め、横向きでは画面に収まる高さにする。
+    private static func height(_ width: CGFloat) -> CGFloat { width > 600 ? 470 : width * 1.2 }
 
     private var stickers: [StickerTemplate] {
         collection.stickers.enumerated().map { index, sticker in sticker.saying(String((collection.isPosed ? edits[index] ?? "" : words).trimmed.prefix(20))) }
@@ -23,40 +27,67 @@ struct CollectionScreen: View {
 
     var body: some View {
         let stickers = stickers
-        ScrollView {
-            VStack(spacing: DS.Space.l) {
-                CollectionArt(collection: collection, main: stickers[selection], isPlaying: true)
-                    .frame(height: CollectionCard.height(width)) // カードと同じ比率にして、広がる途中で絵が二重に見えないようにする。
-                    // 引っ張ったときに隙間が見えないよう、上へ余分に塗る。
-                    .background(alignment: .bottom) { collection.tint.padding(.top, -1_000).padding(.horizontal, -100) }
-                if collection.isPosed, faces.selected != nil { FacePicker() }
-                field.padding(.horizontal, DS.Space.margin)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: collection.isPosed ? 100 : 150), spacing: DS.Grid.gap)], spacing: DS.Grid.gap) {
-                    ForEach(Array(stickers.enumerated()), id: \.offset) { index, sticker in tile(sticker, index) }
+        Group {
+            if isLow {
+                // 低い画面では、絵を左に固定し、選ぶものを右に並べる。
+                HStack(spacing: 0) {
+                    CollectionArt(collection: collection, main: stickers[selection], isPlaying: true).frame(width: width * 0.42)
+                        .mask { Rectangle().ignoresSafeArea() } // 端のシールを、右の一覧に重ねない。
+                        .ignoresSafeArea(.keyboard)
+                    ScrollView { options(stickers).padding(.vertical, DS.Space.m) }
+                        .scrollPosition($position)
+                        .scrollEdgeEffectHidden(true, for: .bottom)
+                        .scrollDismissesKeyboard(.interactively)
+                        .safeAreaInset(edge: .bottom) { if !isTyping { actions(stickers[selection]) } }
                 }
-                .padding(.horizontal, DS.Space.margin)
+            } else {
+                ScrollView {
+                    VStack(spacing: DS.Space.l) {
+                        CollectionArt(collection: collection, main: stickers[selection], isPlaying: true)
+                            .frame(height: Self.height(width))
+                            // 引っ張ったときに隙間が見えないよう、上へ余分に塗る。
+                            .background(alignment: .bottom) { collection.tint.padding(.top, -1_000).padding(.horizontal, -100) }
+                        options(stickers)
+                    }
+                    .padding(.bottom, DS.Space.l)
+                }
+                .scrollPosition($position)
+                .ignoresSafeArea(edges: .top)
+                .scrollEdgeEffectHidden(true, for: .bottom)
+                // 入力欄と主役を、どちらもキーボードの上に出す。高さが決まる前に動かすと、効かない。
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { old, new in
+                    if isTyping, new > old { withAnimation(DS.Motion.panel) { position.scrollTo(y: collection.isPosed ? 130 : 44) } }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .bottom) { if !isTyping { actions(stickers[selection]) } }
             }
-            .padding(.bottom, DS.Space.l)
         }
-        .scrollPosition($position)
-        .ignoresSafeArea(edges: .top)
-        .scrollEdgeEffectHidden(true, for: .bottom)
-        // 入力欄と主役を、どちらもキーボードの上に出す。高さが決まる前に動かすと、効かない。
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { old, new in
-            if isTyping, new > old { withAnimation(DS.Motion.panel) { position.scrollTo(y: collection.isPosed ? 130 : 44) } }
-        }
-        .scrollDismissesKeyboard(.interactively)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .background(DS.Palette.background)
-        .safeAreaInset(edge: .bottom) { if !isTyping { actions(stickers[selection]) } }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: { OpticalLabel("閉じる", symbol: "xmark").labelStyle(.iconOnly).font(.headline).frame(width: DS.Size.touch, height: DS.Size.touch).pressable(.circle) }
-                .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.trailing, DS.Space.margin)
+                .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.trailing, DS.Space.margin).padding(.top, isLow ? DS.Space.m + (DS.Size.button - DS.Size.touch) / 2 : 0)
         }
         .navigationTitle(collection.title)
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .sensoryFeedback(.selection, trigger: selection)
+        .feedback(.selection, trigger: selection)
     }
+
+    /// 顔と、ひとことと、選ぶスタンプ。
+    private func options(_ stickers: [StickerTemplate]) -> some View {
+        VStack(spacing: DS.Space.l) {
+            if collection.isPosed, faces.selected != nil, !isLow { FacePicker() }
+            // 低い画面では、同じ行の右端に閉じるボタンが入る。
+            field.padding(.leading, DS.Space.margin).padding(.trailing, DS.Space.margin + (isLow ? DS.Size.touch + DS.Space.s : 0))
+            if collection.isPosed, faces.selected != nil, isLow { FacePicker() }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: collection.isPosed ? 100 : 150), spacing: DS.Grid.gap)], spacing: DS.Grid.gap) {
+                ForEach(Array(stickers.enumerated()), id: \.offset) { index, sticker in tile(sticker, index) }
+            }
+            .padding(.horizontal, DS.Space.margin)
+        }
+    }
+
+    private var isLow: Bool { verticalSizeClass == .compact }
 
     private var field: some View {
         let words = collection.isPosed ? Binding(get: { edits[selection] ?? "" }, set: { edits[selection] = $0 }) : $words
@@ -69,14 +100,10 @@ struct CollectionScreen: View {
     }
 
     private func tile(_ sticker: StickerTemplate, _ index: Int) -> some View {
-        let radius = collection.isPosed ? DS.Radius.medium : DS.Radius.large
-        return Button {
+        Button {
             withAnimation(DS.Motion.panel) { selection = index; position.scrollTo(edge: .top) }
         } label: {
-            sticker.backdropColor.aspectRatio(1, contentMode: .fit)
-                .overlay { TemplateImage(template: sticker).padding(collection.isPosed ? DS.Space.s : DS.Space.m) }
-                .clipShape(.rect(cornerRadius: radius))
-                .overlay { if index == selection { RoundedRectangle(cornerRadius: radius).strokeBorder(DS.Palette.active, lineWidth: 3) } }
+            TemplateSwatch(template: sticker, isSelected: index == selection)
         }
         .buttonStyle(TileButtonStyle())
         .accessibilityLabel(sticker.texts.first?.replacing("\n", with: "") ?? sticker.name).accessibilityAddTraits(index == selection ? .isSelected : [])

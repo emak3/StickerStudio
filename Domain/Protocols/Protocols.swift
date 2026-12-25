@@ -29,7 +29,7 @@ protocol StickerLibraryRepository: Sendable {
     func clearHistory() async
     func storageUsage() async -> StorageUsage
     func clearCache() async throws
-    func verifyIntegrity() async -> IntegrityReport
+    func verifyIntegrity() async throws -> IntegrityReport
 }
 
 struct StorageUsage: Sendable, Equatable {
@@ -49,7 +49,6 @@ struct IntegrityReport: Sendable, Equatable {
 /// 書き出し先ごとの仕様を閉じ込める。変換結果は常に元データと別の場所に置く。
 protocol StickerExporter: Sendable {
     var platform: ExportPlatform { get }
-    func supportedFormats() -> [StickerImageFormat]
     func capabilities() -> ExporterCapabilities
     /// 変換せず、メタデータだけで分かる範囲の可否を返す。
     func validate(pack: StickerPack) -> ExportCapability

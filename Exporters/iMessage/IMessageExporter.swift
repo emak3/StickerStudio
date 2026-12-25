@@ -9,7 +9,6 @@ struct IMessageExporter: StickerExporter {
 
     let platform = ExportPlatform.iMessage
 
-    func supportedFormats() -> [StickerImageFormat] { [.png, .apng, .gif, .jpeg] }
 
     func capabilities() -> ExporterCapabilities {
         ExporterCapabilities(staticFormats: [.png, .gif, .jpeg], animatedFormats: [.apng, .gif],

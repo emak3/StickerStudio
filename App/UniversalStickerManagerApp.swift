@@ -24,10 +24,10 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        TabView(selection: $router.tab) {
-            Tab("ホーム", systemImage: "house", value: AppRouter.Tab.home) { HomeView(environment: environment).background { AppearanceReporter { router.tabAppeared(.home) } } }
-            Tab("スタジオ", systemImage: "paintbrush.pointed", value: AppRouter.Tab.studio) { StudioView(environment: environment).background { AppearanceReporter { router.tabAppeared(.studio) } } }
-            Tab("ライブラリ", systemImage: "square.grid.2x2", value: AppRouter.Tab.library) { LibraryView(environment: environment).background { AppearanceReporter { router.tabAppeared(.library) } } }
+        TabView(selection: $router.selection) {
+            Tab(AppRouter.Tab.home.title, systemImage: "house", value: AppRouter.Tab.home) { HomeView(environment: environment).background { AppearanceReporter { router.tabAppeared(.home) } } }
+            Tab(AppRouter.Tab.studio.title, systemImage: "paintbrush.pointed", value: AppRouter.Tab.studio) { StudioView(environment: environment).background { AppearanceReporter { router.tabAppeared(.studio) } } }
+            Tab(AppRouter.Tab.library.title, systemImage: "square.grid.2x2", value: AppRouter.Tab.library) { LibraryView(environment: environment).background { AppearanceReporter { router.tabAppeared(.library) } } }
         }
         .tabBarMinimizeBehavior(.never) // スクロールしても形を変えない。
         .creationFlow(creation, environment: environment, router: router)
@@ -53,6 +53,7 @@ struct RootView: View {
             set: { if !$0 { environment.library.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(environment.library.errorMessage ?? "") }
+        .onAppear { Preferences.shared.applyAppearance() }
         .onOpenURL(perform: open)
         .onChange(of: scenePhase, initial: true) { receive() }
         .onChange(of: creation.isBusy) { receive() }

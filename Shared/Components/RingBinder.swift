@@ -14,8 +14,8 @@ struct RingBinder<Page: View, Cover: View>: View {
     /// 左のページにもスタンプを貼るか。
     let isSpread: Bool
     let count: Int
-    /// 表紙と裏表紙の色のもとにする画像。
-    let tone: URL
+    /// 表紙と裏表紙の色。
+    let tone: CoverTone
     /// 閉じた表紙が開くところから見せる。
     let opensCover: Bool
     /// 中身のほかに束ねておく、白い紙の枚数。
@@ -87,8 +87,8 @@ struct RingBinder<Page: View, Cover: View>: View {
         let isShown = leaf == lower || leaf == upper
         page(number).environment(\.isPageVisible, isTurning ? isShown : leaf == current)
             .background(alignment: isLeft ? .topLeading : .topTrailing) { if isSheet { sheetTabs(isLeft: isLeft) } }
-            // 開いている左のページは、表紙と一緒に開く。
-            .modifier(hinge(isSheet ? .page : isLeft ? coverMove : .still, isLeft ? .back : .front, isLeft ? frame.leftLeaf : frame.leaf))
+            // 右の紙は、回っている間だけめくり具合につなぐ。開いている左のページは、表紙と一緒に開く。
+            .modifier(hinge(isSheet && (isLeft || isTurning) ? .page : isLeft ? coverMove : .still, isLeft ? .back : .front, isLeft ? frame.leftLeaf : frame.leaf))
             .opacity(isShown ? 1 : 0).allowsHitTesting(isShown && !isTurning && leaf == current).accessibilityHidden(leaf != current)
             .zIndex(isSheet ? 3 : 1)
     }
@@ -113,34 +113,34 @@ struct RingBinder<Page: View, Cover: View>: View {
 
     // MARK: 付箋
 
-    /// 付箋を貼る紙。紙が多いときは、間を空けて貼る。
-    private var tabbed: (leaves: [Int], pitch: CGFloat) {
-        guard leaves > 1 else { return ([], 0) }
-        let height = frame.leaf.height - tabTop - 20, room = max(1, Int(height / 40)), numbers = Array(stride(from: 0, to: leaves, by: (leaves + room - 1) / room))
-        return (numbers, min(50, height / CGFloat(numbers.count)))
+    /// 付箋を貼る紙と、置く高さ。紙が多いときは、間を空けて貼る。
+    private var tabs: [(leaf: Int, name: String, top: CGFloat, height: CGFloat)] {
+        let room = frame.leaf.height - tabTop - 20
+        guard leaves > 1 else { return [] }
+        let most = max(1, Int(room / 40)), numbers = Array(stride(from: 0, to: leaves, by: (leaves + most - 1) / most)), pitch = min(50, room / CGFloat(numbers.count))
+        return numbers.enumerated().map { ($1, "\($1 + 1)", tabTop + pitch * CGFloat($0), pitch - 6) }
     }
 
     /// 回る紙に貼った付箋。離れたページへ移るときは、間の紙の分も一緒に回る。
     private func sheetTabs(isLeft: Bool) -> some View {
         ZStack(alignment: isLeft ? .topLeading : .topTrailing) {
-            ForEach(tabbed.leaves.filter { $0 >= lower && $0 < max(upper, lower + 1) }, id: \.self) { tab($0, isLeft: isLeft) }
+            ForEach(tabs.filter { $0.leaf >= lower && $0.leaf < max(upper, lower + 1) }, id: \.leaf) { tab($0, isLeft: isLeft) }
         }
     }
 
     /// 回っていない紙の付箋。めくる前は右、めくったあとは左に出る。縦向きの左側は画面の外なので描かない。
     private var looseTabs: some View {
-        ForEach(tabbed.leaves.filter { $0 > lower && $0 >= upper || $0 < lower && isSpread }, id: \.self) { leaf in
-            let isLeft = leaf < lower, rect = isLeft ? frame.leftLeaf : frame.leaf
-            tab(leaf, isLeft: isLeft).frame(width: rect.width, height: rect.height, alignment: isLeft ? .topLeading : .topTrailing).offset(x: rect.minX, y: rect.minY)
+        ForEach(tabs.filter { $0.leaf > lower && $0.leaf >= upper || $0.leaf < lower && isSpread }, id: \.leaf) { item in
+            let isLeft = item.leaf < lower, rect = isLeft ? frame.leftLeaf : frame.leaf
+            tab(item, isLeft: isLeft).frame(width: rect.width, height: rect.height, alignment: isLeft ? .topLeading : .topTrailing).offset(x: rect.minX, y: rect.minY)
                 .opacity(isLeft && isOpening ? 0 : 1).zIndex(0.5)
         }
     }
 
-    private func tab(_ leaf: Int, isLeft: Bool) -> some View {
-        let tabbed = tabbed, slot = tabbed.leaves.firstIndex(of: leaf) ?? 0
-        return PageTab(number: leaf + 1, isLeft: isLeft, isCurrent: leaf == current, height: tabbed.pitch - 6) { index = leaf * unit }
-            .accessibilityLabel(isSpread ? "見開き\(leaf + 1)" : "\(leaf + 1)ページ")
-            .offset(x: (isLeft ? -1 : 1) * PageTab.reach, y: tabTop + tabbed.pitch * CGFloat(slot))
+    private func tab(_ item: (leaf: Int, name: String, top: CGFloat, height: CGFloat), isLeft: Bool) -> some View {
+        PageTab(name: item.name, isLeft: isLeft, isCurrent: item.leaf == current, isGlass: !isTurning || item.leaf < lower || item.leaf >= max(upper, lower + 1), height: item.height) { index = item.leaf * unit }
+            .accessibilityLabel(isSpread ? "見開き\(item.leaf + 1)" : "\(item.leaf + 1)ページ")
+            .offset(x: (isLeft ? -1 : 1) * PageTab.reach, y: item.top)
     }
 
     /// 回っている紙が、下のページに落とす影。
@@ -173,6 +173,7 @@ struct RingBinder<Page: View, Cover: View>: View {
 
     private func begin(forward: Bool) {
         settle(target)
+        report()
         guard !reduceMotion else { return }
         if forward { upper = target + 1 } else { (lower, upper) = (target - 1, target); turn.page = 1 }
         isTurning = true
@@ -192,9 +193,11 @@ struct RingBinder<Page: View, Cover: View>: View {
             return
         }
         target = leaf
-        if isDone { index = leaf * unit }
         finish(leaf)
     }
+
+    /// 開いたページを伝える。めくっている途中に伝えると、画面全体の作り直しと重なって動きが止まるので、めくり終わってからにする。
+    private func report() { if index / unit != target { index = target * unit } }
 
     private func jump(to leaf: Int) {
         guard !reduceMotion else { return withAnimation(.easeInOut(duration: 0.2)) { settle(leaf) } }
@@ -212,7 +215,11 @@ struct RingBinder<Page: View, Cover: View>: View {
 
     private func finish(_ leaf: Int) {
         let id = turnID
-        withAnimation(.smooth(duration: 0.5)) { turn.page = leaf == lower ? 0 : 1 } completion: { if id == turnID { settle(leaf) } }
+        withAnimation(.smooth(duration: 0.5)) { turn.page = leaf == lower ? 0 : 1 } completion: {
+            guard id == turnID else { return }
+            settle(leaf)
+            report()
+        }
     }
 }
 
@@ -222,19 +229,25 @@ struct PageTab: View {
     static let base: CGFloat = 10, tip: CGFloat = 29
     /// 紙の端から付箋の先まで。
     static let reach = BinderFrame.rim + tip
-    let number: Int
+    let name: String
     let isLeft: Bool
     let isCurrent: Bool
+    /// ガラスは回転に付いて来ないので、回る紙の付箋はフィルムを描く。
+    let isGlass: Bool
     let height: CGFloat
     let action: () -> Void
 
     var body: some View {
+        let shape = UnevenRoundedRectangle(cornerRadii: isLeft ? RectangleCornerRadii(topLeading: 11, bottomLeading: 11, bottomTrailing: 2, topTrailing: 2) : RectangleCornerRadii(topLeading: 2, bottomLeading: 2, bottomTrailing: 11, topTrailing: 11))
         Button(action: action) {
-            Text("\(number)").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(isCurrent ? Color.primary : DS.Palette.captionOnTone).minimumScaleFactor(0.7)
+            let label = Text(name).minimumScaleFactor(0.7).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(isCurrent ? Color.primary : DS.Palette.captionOnTone)
                 .frame(width: Self.tip, height: height).padding(isLeft ? .trailing : .leading, Self.base + BinderFrame.rim)
-                .pressable(.rect(cornerRadii: isLeft ? RectangleCornerRadii(topLeading: 11, bottomLeading: 11, bottomTrailing: 2, topTrailing: 2) : RectangleCornerRadii(topLeading: 2, bottomLeading: 2, bottomTrailing: 11, topTrailing: 11)), tint: isCurrent ? Paper.leaf : nil).contentShape(.rect)
+            Group {
+                if isGlass { label.pressable(shape, tint: isCurrent ? Paper.leaf : nil) } else { label.background { shape.fill(Paper.leaf.opacity(isCurrent ? 1 : 0.6)).stroke(.white.opacity(0.5), lineWidth: 0.5) } }
+            }
+            .contentShape(.rect)
         }
-        .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.large).accessibilityShowsLargeContentViewer { Text(name) }.accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }
 

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Observation
 import Testing
 import UniformTypeIdentifiers
 @testable import UniversalStickerManager
@@ -610,6 +611,30 @@ extension Raster {
         await model.load()
         #expect(model.isLoaded)
         return (model, studio, pack)
+    }
+
+    /// 終わりのない再生の途中で手放しても、編集画面のデータが残らない。
+    @Test func playingDoesNotKeepAClosedEditorAlive() async throws {
+        weak var closed: StickerEditorModel?
+        do {
+            let (model, _, _) = try await open(animated: true)
+            #expect(model.document.animation.loopCount == 0)
+            closed = model
+            model.togglePlaying()
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(model.isPlaying)
+        }
+        for _ in 0..<50 where closed != nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(closed == nil)
+    }
+
+    /// 保存している間に変わった分は、保存済みとして扱わない。
+    @Test func changesDuringSavingStayUnsaved() async throws {
+        let (model, _, _) = try await open()
+        model.change { $0.canvas.width = 300 }
+        withObservationTracking { _ = model.activity } onChange: { Task { @MainActor in model.change { $0.canvas.width = 222 } } }
+        #expect(await model.save() != nil)
+        #expect(model.document.canvas.width == 222 && model.hasUnsavedChanges)
     }
 
     /// 切り取りは、キャンセルで始める前に戻り、完了すると1回で元に戻せる。

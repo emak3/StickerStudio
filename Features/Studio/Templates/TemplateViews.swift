@@ -76,27 +76,54 @@ extension StickerTemplate {
     }
 }
 
+/// 上から光が当たった、色の面。下のほうは元の色のままなので、題名の読みやすさは変わらない。
+struct LitTone: View {
+    let color: Color
+    var body: some View {
+        // 白をそのまま重ねるとくすむので、色の鮮やかさを残す重ね方にする。
+        color.overlay { LinearGradient(stops: [.init(color: .white.opacity(0.5), location: 0), .init(color: .white.opacity(0), location: 0.65)], startPoint: .top, endPoint: .bottom).blendMode(.overlay) }.compositingGroup()
+    }
+}
+
+/// テンプレートの見本。絵を枠いっぱいに見せる。
 struct TemplateTile: View {
     let template: StickerTemplate
     let ratio: CGFloat
     let isFavorite: Bool
 
     var body: some View {
-        template.backdropColor
+        Color.clear
             .aspectRatio(ratio, contentMode: .fit)
-            .overlay { TemplateImage(template: template).padding(DS.Space.m).padding(.bottom, template.showsNameInArt ? 0 : DS.Space.l) }
-            .overlay(alignment: .bottomLeading) {
-                if !template.showsNameInArt {
-                    Text(template.name).font(.headline.weight(.heavy)).foregroundStyle(template.ink).lineLimit(1).minimumScaleFactor(0.7).padding(DS.Space.m)
-                }
+            .overlay {
+                LitTone(color: template.backdropColor)
+                    .overlay { TemplateImage(template: template).shadow(DS.Shadow.cut).padding(DS.Space.s).padding(.bottom, template.showsNameInArt ? 0 : DS.Space.l) }
+                    .overlay(alignment: .bottomLeading) {
+                        if !template.showsNameInArt {
+                            Text(template.name).font(.headline).foregroundStyle(template.ink).lineLimit(1).minimumScaleFactor(0.7).padding(DS.Space.s)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if isFavorite { Image(systemName: "heart.fill").foregroundStyle(template.ink).padding(DS.Space.s) }
+                    }
             }
-            .overlay(alignment: .topTrailing) {
-                if isFavorite { Image(systemName: "heart.fill").foregroundStyle(template.ink).padding(DS.Space.m) }
-            }
-            .clipShape(.rect(cornerRadius: DS.Radius.medium))
-            .contentShape(.rect(cornerRadius: DS.Radius.medium))
+            .clipShape(.rect(cornerRadius: DS.Radius.art))
+            .contentShape(.rect)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(template.name + (isFavorite ? "、お気に入り" : ""))
+    }
+}
+
+/// 選ぶための、小さな見本。
+struct TemplateSwatch: View {
+    let template: StickerTemplate
+    let isSelected: Bool
+
+    var body: some View {
+        LitTone(color: template.backdropColor).aspectRatio(1, contentMode: .fit)
+            .overlay { TemplateImage(template: template).shadow(DS.Shadow.cut).padding(DS.Space.s) }
+            .clipShape(.rect(cornerRadius: DS.Radius.art))
+            .overlay { if isSelected { RoundedRectangle(cornerRadius: DS.Radius.art + 4).strokeBorder(DS.Palette.active, lineWidth: 3).padding(-5) } }
+            .contentShape(.rect)
     }
 }
 
@@ -197,7 +224,6 @@ struct TemplatesView: View {
             }
             .padding(.vertical, DS.Space.s)
         }
-        .background(DS.Palette.background)
         .navigationTitle("テンプレート").navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "名前 文字 分類")
     }
@@ -239,7 +265,7 @@ struct TemplateDetailView: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: isFavorite)
+            .feedback(.impact(weight: .light), trigger: isFavorite)
     }
 
     private var controls: some View {
@@ -327,10 +353,9 @@ struct TemplateSheet: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: DS.Space.s)], spacing: DS.Space.s) {
                             ForEach(history.search(query, in: category).filter { $0.category != .character }) { template in
                                 Button { selected = template; showsBefore = false } label: {
-                                    TemplateTile(template: template, ratio: 1, isFavorite: false)
-                                        .overlay { if selected?.id == template.id { RoundedRectangle(cornerRadius: DS.Radius.medium).strokeBorder(DS.Palette.signal, lineWidth: 4) } }
+                                    TemplateSwatch(template: template, isSelected: selected?.id == template.id)
                                 }
-                                .buttonStyle(.plain).accessibilityAddTraits(selected?.id == template.id ? .isSelected : [])
+                                .buttonStyle(.plain).accessibilityLabel(template.name).accessibilityAddTraits(selected?.id == template.id ? .isSelected : [])
                             }
                         }
                         .padding(.horizontal, DS.Space.margin)

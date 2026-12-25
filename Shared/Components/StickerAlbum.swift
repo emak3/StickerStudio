@@ -14,6 +14,10 @@ struct StickerAlbum<Cell: View, Empty: View, Note: View, Controls: View>: View {
     let located: LocatedPack
     /// 閉じた表紙が開くところから見せる。
     var opensCover = false
+    /// 机の上に置く。机、上のボタン、書き出しのボタンは、置く側の画面が出す。
+    var isPlacedOnDesk = false
+    /// 開いているところを、外から決める。
+    var place: Binding<Int>?
     /// 名前を押したとき。nilなら押せない。
     var onEditTitle: (() -> Void)?
     /// 並べ替えたとき。nilなら並べ替えられない。
@@ -40,30 +44,30 @@ struct StickerAlbum<Cell: View, Empty: View, Note: View, Controls: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets, size = CGSize(width: proxy.size.width + insets.leading + insets.trailing, height: proxy.size.height + insets.top + insets.bottom)
-            let layout = layout(size, insets), pages = layout.pages(count: located.pack.stickers.count, hasNote: hasNote), index = Binding { layout.page(of: anchor, in: pages) } set: { anchor = pages[min($0, pages.count - 1)].lowerBound }
+            let layout = layout(size, insets), pages = layout.pages(count: located.pack.stickers.count, hasNote: hasNote), index = Binding { layout.page(of: place?.wrappedValue ?? anchor, in: pages) } set: { open(pages[min($0, pages.count - 1)].lowerBound) }
             // 選択中に下のバーが出たら、ページ割りはそのままで手帳ごと小さくする。
-            let isCovered = layout.isSpread && insets.bottom > Self.homeInset + 10, scale = isCovered ? min(1, (size.height - insets.bottom - 6) / layout.frame.right.maxY) : 1
-            RingBinder(frame: layout.frame, isSpread: layout.isSpread, count: pages.count, tone: located.thumbnailURL, opensCover: opensCover, tabTop: tabTop, index: index) { page($0, layout, pages) } cover: { PackCover(located: located, labelFont: .title2.bold()) }
+            let isCovered = layout.isSpread && insets.bottom > AlbumLayout.homeInset + 10, scale = isCovered ? min(1, (size.height - insets.bottom - 6) / layout.frame.right.maxY) : 1
+            RingBinder(frame: layout.frame, isSpread: layout.isSpread, count: pages.count, tone: .pack(located.thumbnailURL), opensCover: opensCover, tabTop: tabTop, index: index) { page($0, layout, pages) } cover: { PackCover(located: located, labelStyle: .title2) }
             .id(layout.isSpread)
             .scaleEffect(scale, anchor: .top).animation(DS.Motion.quick, value: scale)
-            .overlay(alignment: .top) { if isLow { corners(insets) } }
-            .overlay(alignment: .bottom) { if !layout.isSpread, let onExport { ExportBar(located: located, onExport: onExport).padding(.bottom, Self.homeInset) } }
+            .overlay(alignment: .top) { if isLow, !isPlacedOnDesk { corners(insets) } }
+            .overlay(alignment: .bottom) { if !layout.isSpread, let onExport { ExportBar(located: located, onExport: onExport).padding(.bottom, AlbumLayout.homeInset) } }
             .frame(width: size.width, height: size.height).offset(x: -insets.leading, y: -insets.top)
-            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: index.wrappedValue)
+            .feedback(.impact(flexibility: .soft, intensity: 0.7), trigger: index.wrappedValue)
         }
         // 机。手帳の色を引き立てるよう、表紙より淡くする。
-        .background { PackBackdrop(url: located.thumbnailURL).ignoresSafeArea() }
+        .background { if !isPlacedOnDesk { Desk(tone: .pack(located.thumbnailURL)).ignoresSafeArea() } }
         .toolbarVisibility(isLow ? .hidden : .automatic, for: .navigationBar)
         .persistentSystemOverlays(isLow ? .hidden : .automatic)
         // 保存したばかりのスタンプがあるページを開く。
         .onChange(of: library.focusedSticker?.sticker, initial: true) {
-            guard let focus = library.focusedSticker, focus.pack == located.id, let place = located.pack.stickers.firstIndex(where: { $0.id == focus.sticker }) else { return }
-            anchor = place
+            guard !isPlacedOnDesk, let focus = library.focusedSticker, focus.pack == located.id, let place = located.pack.stickers.firstIndex(where: { $0.id == focus.sticker }) else { return }
+            open(place)
             library.focusedSticker = nil
         }
     }
 
-    private static var homeInset: CGFloat { UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0 }
+    private func open(_ index: Int) { if let place { place.wrappedValue = index } else { anchor = index } }
 
     /// 横向きのiPhoneでは、右上のボタンの下から付箋を並べる。
     private var tabTop: CGFloat { isLow ? 112 : 16 }
@@ -71,25 +75,11 @@ struct StickerAlbum<Cell: View, Empty: View, Note: View, Controls: View>: View {
     // MARK: 配置
 
     private func layout(_ size: CGSize, _ insets: EdgeInsets) -> AlbumLayout {
-        let isSpread = size.width > size.height, heading = min(heading, 128)
-        func make(hasTabs: Bool) -> AlbumLayout {
-            let left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat
-            if isLow {
-                (left, right, top, bottom) = (corner(insets.leading) + 54, corner(insets.trailing) + 54, 10, 12)
-            } else {
-                (left, right) = (isSpread ? (hasTabs ? PageTab.tip + 6 : 24) : 0, hasTabs ? PageTab.tip + 6 : isSpread ? 24 : 12)
-                (top, bottom) = (insets.top + 4, Self.homeInset + (isSpread ? 12 : ExportBar.height + 6))
-            }
-            // 縦向きでは、見開きの左側が画面の端で切れて見えるように軸を置く。
-            let axis = isSpread ? (left + size.width - right) / 2 : BinderFrame.croppedAxis
-            return AlbumLayout(frame: BinderFrame(axis: axis, top: top, half: CGSize(width: size.width - right - axis, height: size.height - top - bottom)), isSpread: isSpread, heading: heading)
-        }
-        let plain = make(hasTabs: false)
-        return plain.pages(count: located.pack.stickers.count, hasNote: hasNote).count <= (isSpread ? 2 : 1) ? plain : make(hasTabs: true)
+        .fitting(size, insets: insets, home: AlbumLayout.homeInset, isLow: isLow, heading: heading, count: located.pack.stickers.count, hasNote: hasNote)
     }
 
     /// 画面の端から、角のボタンまで。
-    private func corner(_ inset: CGFloat) -> CGFloat { max(12, inset - 22) }
+    private func corner(_ inset: CGFloat) -> CGFloat { AlbumLayout.corner(inset) }
 
     private func corners(_ insets: EdgeInsets) -> some View {
         HStack(alignment: .top) {
@@ -123,7 +113,7 @@ struct StickerAlbum<Cell: View, Empty: View, Note: View, Controls: View>: View {
         let pack = located.pack
         let text = VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
-                Text(pack.title).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
+                Text(pack.title).font(.notebook(.title2)).lineLimit(1).minimumScaleFactor(0.6)
                 if onEditTitle != nil { Image(systemName: "pencil").font(.subheadline.weight(.semibold)).foregroundStyle(DS.Palette.captionOnTone).accessibilityHidden(true) }
             }
             HStack { Text(pack.author).lineLimit(1); Spacer(minLength: DS.Space.s); Text(located.metaDescription).monospacedDigit() }.font(.subheadline).foregroundStyle(DS.Palette.captionOnTone)
@@ -146,6 +136,30 @@ struct StickerAlbum<Cell: View, Empty: View, Note: View, Controls: View>: View {
     }
 }
 
+extension AlbumLayout {
+    @MainActor static var homeInset: CGFloat { UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.first ?? 0 }
+    fileprivate static func corner(_ inset: CGFloat) -> CGFloat { max(12, inset - 22) }
+
+    /// 画面いっぱいに開いた手帳。パックの画面と、シールを貼る画面で同じものを使う。
+    @MainActor static func fitting(_ size: CGSize, insets: EdgeInsets, home: CGFloat, isLow: Bool, heading: CGFloat, count: Int, hasNote: Bool) -> AlbumLayout {
+        let isSpread = size.width > size.height, heading = min(heading, 128)
+        func make(hasTabs: Bool) -> AlbumLayout {
+            let left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat
+            if isLow {
+                (left, right, top, bottom) = (corner(insets.leading) + 54, corner(insets.trailing) + 54, 10, 12)
+            } else {
+                (left, right) = (isSpread ? (hasTabs ? PageTab.tip + 6 : 24) : 0, hasTabs ? PageTab.tip + 6 : isSpread ? 24 : 12)
+                (top, bottom) = (insets.top + 4, home + (isSpread ? 12 : ExportBar.height + 6))
+            }
+            // 縦向きでは、見開きの左側が画面の端で切れて見えるように軸を置く。
+            let axis = isSpread ? (left + size.width - right) / 2 : BinderFrame.croppedAxis
+            return AlbumLayout(frame: BinderFrame(axis: axis, top: top, half: CGSize(width: size.width - right - axis, height: size.height - top - bottom)), isSpread: isSpread, heading: heading)
+        }
+        let plain = make(hasTabs: false)
+        return plain.pages(count: count, hasNote: hasNote).count <= (isSpread ? 2 : 1) ? plain : make(hasTabs: true)
+    }
+}
+
 /// 角の丸いボタンの中身。記号の形が違っても、同じ大きさの丸にする。
 private struct CornerLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -161,7 +175,7 @@ struct PastedSticker: View {
     @Environment(\.isPageVisible) private var isPageVisible
 
     var body: some View {
-        if sticker.isAnimated && playsAnimatedImages && isPageVisible { StickerImage(sticker: sticker, location: located) } else {
+        if sticker.isAnimated && playsAnimatedImages && Preferences.shared.playsStickers && isPageVisible { StickerImage(sticker: sticker, location: located) } else {
             StickerThumbnail(url: located.stillURL(sticker), maxPixel: 360, isDieCut: true).shadow(color: .black.opacity(0.28), radius: 1.2, y: 0.8)
         }
     }

@@ -31,7 +31,6 @@ struct LibraryView: View {
         @Bindable var router = router
         NavigationStack(path: $router.libraryPath) {
             Group { if library.packs.isEmpty && library.isLoaded { emptyPage } else { list } }
-                .background(DS.Palette.background)
                 .navigationTitle("ライブラリ").navigationBarTitleDisplayMode(.inline)
                 .toolbar { if isSelecting { selectionBar } }
                 .toolbarVisibility(.hidden, for: .navigationBar)
@@ -41,7 +40,7 @@ struct LibraryView: View {
                 .sheet(item: $exporting, onDismiss: library.refreshPublished) { ExportSheet(environment: environment, request: $0) }
         }
         .tabBarHidden(isSelecting || !router.libraryPath.isEmpty)
-        .sensoryFeedback(.selection, trigger: selection)
+        .feedback(.selection, trigger: selection)
     }
 
     /// 見出しは時計などを避けるためにスクロールする面に置く。
@@ -105,7 +104,7 @@ struct LibraryView: View {
             VStack(spacing: DS.Space.l) {
                 header
                 if !isSelecting { controls }
-                if library.isLoaded, showsStickers && !isSelecting ? groups.isEmpty : packs.isEmpty { noResults } else if showsStickers && !isSelecting { stickerGrid(groups) } else { packGrid(packs) }
+                if library.isLoaded, showsStickers && !isSelecting ? groups.isEmpty : packs.isEmpty { noResults } else if showsStickers && !isSelecting { stickerGroups(groups) } else { packGrid(packs) }
             }
             .padding(.bottom, DS.Space.xl)
         }
@@ -138,35 +137,15 @@ struct LibraryView: View {
     }
 
     private func packGrid(_ packs: [LocatedPack]) -> some View {
-        LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 160, maximum: 260), spacing: DS.Grid.wideGap, alignment: .top)], spacing: DS.Space.l) {
-            ReorderableForEach(items: packs) { tile($0) }
-        }
-        .reorders(LocatedPack.self, isEnabled: canReorder) { ids, target in reorder(library.packs.map(\.id).moving(ids, before: target)) }
-        .animation(DS.Motion.panel, value: packs.map(\.id))
-        .padding(.horizontal, DS.Space.margin)
+        Bookshelf(packs: packs, minimum: Preferences.shared.bookSize.width, isSingle: typeSize.isAccessibilitySize) { tile($0) }
+            .reorders(LocatedPack.self, isEnabled: canReorder) { ids, target in reorder(library.packs.map(\.id).moving(ids, before: target)) }
+            .animation(DS.Motion.panel, value: packs.map(\.id))
     }
 
-    /// すべてのスタンプを、パックごとに詰めて並べる。名前などは出さず、画像だけを見せる。
-    private func stickerGrid(_ groups: [(pack: LocatedPack, stickers: [Sticker])]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 104 : 76, maximum: 130), spacing: DS.Grid.denseGap)], spacing: DS.Grid.denseGap) {
-            ForEach(groups, id: \.pack.id) { group in
-                Section {
-                    ForEach(group.stickers) { StickerCell(sticker: $0, located: group.pack, detail: $detail) { router.libraryPath = [group.pack.id] } }
-                } header: {
-                    NavigationLink(value: group.pack.id) {
-                        HStack(spacing: DS.Space.xs) {
-                            Text(group.pack.pack.title).font(.headline).lineLimit(1)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
-                            Spacer(minLength: DS.Space.s)
-                            Text("\(group.stickers.count)個").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        .frame(minHeight: DS.Size.touch).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
-                }
-            }
+    private func stickerGroups(_ groups: [(pack: LocatedPack, stickers: [Sticker])]) -> some View {
+        StickerGroups(groups: groups, minimum: typeSize.isAccessibilitySize ? 104 : 70) { pack, sticker in
+            StickerCell(sticker: sticker, located: pack, detail: $detail) { router.libraryPath = [pack.id] }
         }
-        .padding(.horizontal, DS.Space.margin)
     }
 
     @ViewBuilder private func tile(_ located: LocatedPack) -> some View {

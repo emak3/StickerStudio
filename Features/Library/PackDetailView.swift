@@ -15,7 +15,7 @@ struct PackDetailView: View {
         if let located = library.pack(packID) {
             let isEmpty = located.pack.stickers.isEmpty
             let notes = [located.pack.summary, notice(for: located.pack)].compactMap(\.self)
-            StickerAlbum(located: located, opensCover: true, onExport: isEmpty ? nil : { exporting = ExportRequest(packs: [located], platform: $0) }, hasNote: !notes.isEmpty && !isEmpty) { sticker, _ in
+            StickerAlbum(located: located, opensCover: Preferences.shared.opensCover, onExport: isEmpty ? nil : { exporting = ExportRequest(packs: [located], platform: $0) }, hasNote: !notes.isEmpty && !isEmpty) { sticker, _ in
                 Button { selected = StickerSelection(sticker: sticker, pack: located) } label: { PastedSticker(sticker: sticker, located: located).contentShape(.rect) }
                     .buttonStyle(TileButtonStyle()).accessibilityLabel(located.spokenName(sticker))
             } empty: {

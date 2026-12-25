@@ -26,11 +26,11 @@ extension LocatedPack {
 /// シール帳の表紙。代表のスタンプを貼り、名前をラベルに書く。
 struct PackCover: View {
     let located: LocatedPack
-    var labelFont = Font.footnote.bold()
+    var labelStyle = Font.TextStyle.footnote
 
     var body: some View {
         let more = others
-        CoverBoard(tone: located.thumbnailURL)
+        CoverBoard(tone: .pack(located.thumbnailURL))
             .overlay {
                 GeometryReader { proxy in
                     let size = proxy.size, side = min(size.width, size.height)
@@ -40,7 +40,7 @@ struct PackCover: View {
                             if let first = more.first { sticker(located.stillURL(first), 200, side * 0.25).rotationEffect(.degrees(9)).position(x: size.width * 0.82, y: size.height * 0.14) }
                             if more.count > 1 { sticker(located.stillURL(more[1]), 200, side * 0.25).rotationEffect(.degrees(-9)).position(x: size.width * 0.27, y: size.height * 0.13) }
                         }
-                        CoverLabel(title: located.pack.title, font: labelFont).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        CoverLabel(title: located.pack.title, style: labelStyle).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                             .frame(width: size.width * 0.78).position(x: size.width * 0.54, y: size.height * 0.85)
                     }
                 }
@@ -66,7 +66,7 @@ struct ClosedBook: View {
     var body: some View {
         PackCover(located: located)
             .background { LeafShape(radius: 12).fill(Paper.leaf).shadow(color: .black.opacity(0.25), radius: 0.5).padding(.leading, 6).offset(x: 2, y: 2) }
-            .background { CoverBoard(tone: located.thumbnailURL).brightness(-0.08).offset(x: 4, y: 4).shadow(DS.Shadow.cut) }
+            .background { CoverBoard(tone: .pack(located.thumbnailURL)).brightness(-0.08).offset(x: 4, y: 4).shadow(DS.Shadow.book) }
             .overlay(alignment: .leading) {
                 VStack { ForEach(0..<5, id: \.self) { _ in BinderRing(length: 13, thickness: 4).frame(maxHeight: .infinity) } }.padding(.vertical, DS.Space.m).offset(x: -4)
             }
@@ -81,9 +81,11 @@ struct PackTile: View {
     var isPublished = false
     var isSentToWhatsApp = false
     var isSelected: Bool?
+    /// 手帳の下に付く、数の高さ。
+    static let caption: CGFloat = 30
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s) {
+        VStack(alignment: .leading, spacing: 0) {
             ClosedBook(located: located)
                 .overlay(alignment: .topTrailing) { if let isSelected { SelectionMark(isSelected: isSelected).padding(DS.Space.m) } }
             HStack(spacing: DS.Space.xs) {
@@ -91,7 +93,7 @@ struct PackTile: View {
                 if isPublished { PlatformIcon(platform: .iMessage, size: 16) }
                 if isSentToWhatsApp { PlatformIcon(platform: .whatsApp, size: 16) }
             }
-            .frame(minHeight: 18)
+            .frame(height: Self.caption).dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(.rect)
@@ -118,82 +120,7 @@ struct SelectionMark: View {
     }
 }
 
-/// パックの画面の最上部。画像を大きく、名前を太く見せる。背景は画面の端まで広げる。
-struct PackBanner<Accessory: View>: View {
-    let located: LocatedPack
-    @ViewBuilder var accessory: Accessory
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-
-    var body: some View {
-        let pack = located.pack
-        VStack(alignment: .leading, spacing: DS.Space.m) {
-            StickerThumbnail(url: located.coverURL, maxPixel: pack.stickers.isEmpty ? nil : 900)
-                .frame(height: verticalSizeClass == .compact ? 130 : 230)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .shadow(DS.Shadow.sticker)
-            VStack(alignment: .leading, spacing: DS.Space.xs) {
-                Text(pack.title).headline(.title).fixedSize(horizontal: false, vertical: true)
-                Text(pack.author).font(.body.weight(.medium))
-                Text(located.metaDescription).font(.footnote).foregroundStyle(DS.Palette.captionOnTone).monospacedDigit()
-                if let summary = pack.summary { Text(summary).font(.subheadline).padding(.top, DS.Space.xs) }
-            }
-            .accessibilityElement(children: .combine)
-            accessory
-        }
-        .padding(.horizontal, DS.Space.margin).padding(.vertical, DS.Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // 引っ張ったときや横向きのときに隙間が見えないよう、上と左右へ余分に塗る。
-        .background(alignment: .bottom) { PackBackdrop(url: located.thumbnailURL).padding(.top, -1_200).padding(.horizontal, -100) }
-    }
-}
-
-extension PackBanner where Accessory == EmptyView {
-    init(located: LocatedPack) { self.init(located: located) { EmptyView() } }
-}
-
 /// スタンプの一覧に使う列。画像を大きく見せるため、iPhoneでは3列にする。
 enum StickerColumns {
     static let grid = [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: DS.Grid.gap)]
-}
-
-/// 区切りの見出し。右側に操作を置ける。
-struct SectionTitle<Trailing: View>: View {
-    let title: String
-    @ViewBuilder var trailing: Trailing
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).headline(.section)
-            Spacer()
-            trailing
-        }
-        .padding(.horizontal, DS.Space.margin)
-    }
-}
-
-/// 見出しの右に置く、全体の一覧へ移る操作。
-struct ShowAllLabel: View {
-    var body: some View { Text("すべて表示").font(.subheadline).foregroundStyle(DS.Palette.active).frame(minHeight: DS.Size.touch).contentShape(.rect) }
-}
-
-/// 見出しと中身の組。間隔をそろえる。
-struct PageSection<Content: View, Trailing: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
-    @ViewBuilder var trailing: Trailing
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s) {
-            SectionTitle(title: title) { trailing }.frame(minHeight: DS.Size.touch) // 右の操作がなくても、高さをそろえる。
-            content
-        }
-    }
-}
-
-extension PageSection where Trailing == EmptyView {
-    init(_ title: String, @ViewBuilder content: () -> Content) { self.init(title: title, content: content) { EmptyView() } }
-}
-
-extension SectionTitle where Trailing == EmptyView {
-    init(_ title: String) { self.init(title: title) { EmptyView() } }
 }

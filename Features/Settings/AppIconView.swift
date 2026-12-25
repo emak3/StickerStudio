@@ -50,7 +50,7 @@ struct AppIconView: View {
         }
         .navigationTitle("アプリアイコン")
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: icon)
+        .feedback(.selection, trigger: icon)
         .alert("アイコンを変更できませんでした", isPresented: Binding { error != nil } set: { if !$0 { error = nil } }) {} message: { Text(error ?? "") }
     }
 

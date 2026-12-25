@@ -97,7 +97,7 @@ final class StickerEditorModel {
     var colorTolerance = 0.12
     var showsSafeArea = false
     /// 動かしているものを、中央やほかのレイヤーに吸い付ける。
-    var snaps = true
+    var snaps = Preferences.shared.snaps { didSet { Preferences.shared.snaps = snaps } }
     /// 手描きの線のぶれを抑える強さ。
     var drawingSmoothing = 0.3
     var drawingBrush = DrawingStroke.Brush.pen
@@ -574,8 +574,9 @@ final class StickerEditorModel {
         activity = "保存しています"
         defer { activity = nil }
         do {
-            let result = try await studio.save(document, stickerID: stickerID, in: pack)
-            saved = document
+            let saving = document // 保存の間に変わった分は、保存済みにしない。
+            let result = try await studio.save(saving, stickerID: stickerID, in: pack)
+            saved = saving
             return result
         } catch {
             errorMessage = error.localizedDescription
@@ -735,7 +736,8 @@ final class StickerEditorModel {
         commit()
         isPlaying = true
         let small = Self.reduced(document, side: 320), delays = document.frameDelays, loops = document.animation.loopCount
-        playTask = Task { [renderer, assets] in
+        // 終わりのない再生が、閉じた編集画面を残し続けないようにする。
+        playTask = Task { [weak self, renderer, assets] in
             var images: [CGImage] = []
             for index in small.frames.indices {
                 guard !Task.isCancelled, let image = try? await renderer.render(small, frame: index, assets: assets).cgImage() else { return }
@@ -745,15 +747,16 @@ final class StickerEditorModel {
             var next = ContinuousClock.now
             while !Task.isCancelled, loops == 0 || loop < loops {
                 for (index, image) in images.enumerated() {
-                    preview = Preview(image: image, stage: .final)
+                    guard self != nil else { return }
+                    self?.preview = Preview(image: image, stage: .final)
                     next += .seconds(delays[index])
                     try? await Task.sleep(until: next)
                     guard !Task.isCancelled else { return }
                 }
                 loop += 1
             }
-            stopPlaying()
-            render()
+            self?.stopPlaying()
+            self?.render()
         }
     }
 

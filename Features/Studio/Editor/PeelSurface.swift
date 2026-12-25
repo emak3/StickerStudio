@@ -7,6 +7,10 @@ import SwiftUI
 struct PeelSurface: UIViewRepresentable {
     let sticker: PeelSticker
     let layout: PeelLayout
+    /// 開いているところの、スタンプの番号。
+    let place: Int
+    /// 机を進めた分。
+    let scrolled: CGFloat
     /// パックの中の、今の場所。
     let startSlot: Int
     /// 編集していたときの、画像の場所。
@@ -17,7 +21,7 @@ struct PeelSurface: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PeelView { PeelView(sticker: sticker, origin: origin, startSlot: startSlot) }
     func updateUIView(_ view: PeelView, context: Context) {
-        (view.layout, view.onEvent) = (layout, onEvent)
+        (view.layout, view.place, view.scrolled, view.onEvent) = (layout, place, scrolled, onEvent)
         if autoplay > 0 { view.autoplay() }
     }
     static func dismantleUIView(_ view: PeelView, coordinator: ()) { view.isPaused = true }
@@ -50,13 +54,14 @@ struct PeelSticker {
     }
 }
 
-final class PeelView: MTKView, MTKViewDelegate {
-    enum Event: Equatable { case touched, settled, lifted, hovering(Int), placed, finished }
+final class PeelView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
+    enum Event: Equatable { case touched, settled, lifted, hovering(Int), turning(Int), dropped, placed, finished }
     private enum Phase { case resting, peeling, held, landing, placed }
 
     private struct Vertex { var position: SIMD2<Float>; var uv: SIMD2<Float>; var normal: SIMD3<Float>; var height: Float }
 
     var layout: PeelLayout?
+    var place = 0, scrolled: CGFloat = 0
     var onEvent: (Event) -> Void = { _ in }
 
     private let sticker: PeelSticker
@@ -68,15 +73,17 @@ final class PeelView: MTKView, MTKViewDelegate {
     private static let steps = 48
 
     private var phase = Phase.resting
+    /// 途中で離して、貼り付き直しているところか。
+    private var isReturning = false
     private var clock = CACurrentMediaTime(), age = 0.0
     private var body = CGSize.zero, outline: PeelOutline?
     // はがしている間。
     private var grab = SIMD2<Double>.zero, pull = SIMD2<Double>.zero, pullGoal = SIMD2<Double>.zero, pullStart = SIMD2<Double>.zero
-    private var finger = SIMD2<Double>.zero, touchStart = SIMD2<Double>.zero, touch: UITouch?
+    private var finger = SIMD2<Double>.zero, touchStart = SIMD2<Double>.zero
     private var lastTick = 0.0
     // 持っている間。
     private var hold = 0.0, middle = SIMD2<Double>.zero, velocity = SIMD2<Double>.zero, scale = 1.0, lean = 0.0
-    private var slot = 0, landingAge = 0.0, touchedDown = false
+    private var slot = 0, heldAge = 0.0, edgeAge = 0.0, landingAge = 0.0, touchedDown = false
     private var auto: (age: Double, start: SIMD2<Double>)?
     private let light = UIImpactFeedbackGenerator(style: .light), firm = UIImpactFeedbackGenerator(style: .rigid), press = UIImpactFeedbackGenerator(style: .heavy)
 
@@ -85,7 +92,9 @@ final class PeelView: MTKView, MTKViewDelegate {
         super.init(frame: .zero, device: MTLCreateSystemDefaultDevice())
         (isOpaque, backgroundColor, clearColor) = (false, .clear, MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0))
         (colorPixelFormat, sampleCount, preferredFramesPerSecond) = (.bgra8Unorm, 4, 120)
-        isMultipleTouchEnabled = false
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(touched))
+        (press.minimumPressDuration, press.allowableMovement, press.delegate) = (0, .infinity, self)
+        addGestureRecognizer(press)
         delegate = self
         prepare()
     }
@@ -94,31 +103,27 @@ final class PeelView: MTKView, MTKViewDelegate {
 
     // MARK: 指
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard touch == nil, auto == nil, phase == .resting, let new = touches.first else { return }
-        touch = new
-        begin(place(new))
-        onEvent(.touched)
+    /// シートの上だけで指を受ける。ほかの場所では、机のスクロールと手帳のめくりに任せる。
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { auto == nil && phase == .resting && layout?.paper.contains(point) == true }
+
+    /// シートに触れたら、机のスクロールより先に始める。
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
+
+    @objc private func touched(_ press: UILongPressGestureRecognizer) {
+        let point = press.location(in: self), finger = SIMD2<Double>(point.x, point.y)
+        switch press.state {
+        case .began:
+            guard auto == nil, phase == .resting else { return }
+            begin(finger)
+            onEvent(.touched)
+        case .changed: if auto == nil { move(finger) }
+        case .ended, .cancelled, .failed: if auto == nil { release() }
+        default: break
+        }
     }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch, touches.contains(touch) else { return }
-        move(place(touch))
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { lift(touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { lift(touches) }
-
-    private func lift(_ touches: Set<UITouch>) {
-        guard let touch, touches.contains(touch) else { return }
-        self.touch = nil
-        release()
-    }
-
-    private func place(_ touch: UITouch) -> SIMD2<Double> { let point = touch.location(in: self); return SIMD2(point.x, point.y) }
 
     private func begin(_ point: SIMD2<Double>) {
-        (phase, finger, touchStart, pullStart) = (.peeling, point, point, pull)
+        (phase, finger, touchStart, pullStart, isReturning) = (.peeling, point, point, pull, false)
         light.prepare()
     }
 
@@ -136,9 +141,10 @@ final class PeelView: MTKView, MTKViewDelegate {
 
     private func release() {
         switch phase {
-        case .peeling: (phase, pullGoal) = (.resting, .zero); age = 0; onEvent(.settled) // 離すと、元のように貼り付く。
+        case .peeling: (phase, pullGoal, isReturning) = (.resting, .zero, true); onEvent(.settled) // 離すと、元のように貼り付く。
         case .held:
             (phase, landingAge) = (.landing, 0)
+            onEvent(.dropped)
         default: break
         }
     }
@@ -162,7 +168,7 @@ final class PeelView: MTKView, MTKViewDelegate {
         if var playing = auto, phase == .peeling || phase == .held {
             playing.age += interval
             auto = playing
-            let t = min(1, playing.age / 1.2), eased = t * t * (3 - 2 * t), goal = layout.cells[slot]
+            let t = min(1, playing.age / 1.2), eased = t * t * (3 - 2 * t), goal = cell(slot, layout)
             move(playing.start + (SIMD2(goal.midX, goal.midY) - playing.start) * eased)
             if t >= 1 { release() }
         }
@@ -171,7 +177,10 @@ final class PeelView: MTKView, MTKViewDelegate {
             // 角が少しめくれて、つまめることが分かる。
             let idle = SIMD2<Double>(-0.62, 0.78) * (age < 0.55 ? 0 : 40 + 9 * sin((age - 0.55) * 2.4))
             if age < 0.05, simd_length(pull) < 1 { grab = outline.start(simd_normalize(SIMD2(-0.62, 0.78))) }
-            pull = approach(pull, simd_length(pull) > 60 && age < 0.3 ? .zero : idle, interval, 0.12)
+            if isReturning { // 引いた端から貼り付ききったあとで、いつもの角をめくる。
+                pull = approach(pull, .zero, interval, 0.07)
+                if simd_length(pull) < 1 { (isReturning, age, pull) = (false, 0, .zero) }
+            } else { pull = approach(pull, idle, interval, 0.12) }
             middle = approach(middle, home, interval, 0.09)
             scale = approach(scale, 1, interval, 0.09)
         case .peeling:
@@ -180,32 +189,38 @@ final class PeelView: MTKView, MTKViewDelegate {
             scale = approach(scale, 1, interval, 0.09)
             let curl = PeelCurl(grab: grab, pulledBy: pull)
             if abs(curl.contact - lastTick) > 11 { // のりが少しずつはがれる手応え。
-                light.impactOccurred(intensity: min(0.85, 0.35 + simd_length(pullGoal - pull) / 90))
+                light.tap(min(0.85, 0.35 + simd_length(pullGoal - pull) / 90))
                 lastTick = curl.contact
             }
             if curl.contact > outline.reach(from: grab, curl.direction) * 0.6 {
-                (phase, hold, velocity) = (.held, 0, .zero)
-                firm.impactOccurred()
+                (phase, hold, velocity, heldAge, edgeAge) = (.held, 0, .zero, 0, 0)
+                firm.tap()
                 press.prepare()
                 onEvent(.lifted)
             }
         case .held:
             hold = approach(hold, 1, interval, 0.075)
             pull = approach(pull, pullGoal, interval, 0.028)
-            let over = layout.cell(at: CGPoint(x: finger.x, y: finger.y))
+            heldAge += interval
+            // 手帳が上がりきるまでは、場所を選ばない。
+            let point = CGPoint(x: finger.x, y: finger.y - scrolled), turned = auto == nil && heldAge > 0.45 ? layout.turn(at: point, from: place) : nil
+            let over = heldAge > 0.45 && turned == nil ? layout.cell(at: point, in: layout.visible(at: place)) : nil
+            // 端で少し待つと、めくれる。続けて待つと、もう1枚めくれる。
+            edgeAge = turned == nil ? 0 : edgeAge + interval
+            if let turned, edgeAge > 0.5 { edgeAge = -0.6; onEvent(.turning(turned)) }
             // 自動のときは、通り道のマスに入らず、自分の場所へ貼る。
-            if auto == nil, let over, over != slot { slot = over; light.impactOccurred(intensity: 0.5); onEvent(.hovering(over)) }
+            if auto == nil, let over, over != slot { slot = over; light.tap(0.5); onEvent(.hovering(over)) }
             follow(finger - grab * scale * 0.3, interval, 0.05)
             scale = approach(scale, over == nil ? 0.78 : fitted(layout) * 1.35, interval, 0.11)
             lean = approach(lean, min(0.35, max(-0.35, velocity.x * 0.00045)), interval, 0.08)
         case .landing, .placed:
             landingAge += interval
             hold = approach(hold, 1, interval, 0.075)
-            let cell = layout.cells[slot]
+            let cell = cell(slot, layout)
             follow(SIMD2(cell.midX, cell.midY), interval, 0.055)
             scale = approach(scale, fitted(layout), interval, 0.07)
             lean = approach(lean, 0, interval, 0.06)
-            if landingAge > 0.4, !touchedDown { touchedDown = true; phase = .placed; press.impactOccurred(); onEvent(.placed) }
+            if landingAge > 0.4, !touchedDown { touchedDown = true; phase = .placed; press.tap(); onEvent(.placed) }
             if landingAge > 1.05 { isPaused = true; onEvent(.finished) }
         }
     }
@@ -216,8 +231,11 @@ final class PeelView: MTKView, MTKViewDelegate {
         middle = next
     }
 
+    /// 貼る場所。持ったあとの手帳は、画面に対して決まった場所にある。
+    private func cell(_ slot: Int, _ layout: PeelLayout) -> CGRect { layout.cells[min(slot, layout.cells.count - 1)].offsetBy(dx: 0, dy: scrolled) }
+
     /// パックの1マスに収まる倍率。
-    private func fitted(_ layout: PeelLayout) -> Double { layout.cells[slot].width / (max(body.width, body.height) / (1 + PeelSticker.padding * 2)) }
+    private func fitted(_ layout: PeelLayout) -> Double { layout.album.cell / (max(body.width, body.height) / (1 + PeelSticker.padding * 2)) }
 
     /// 今の形。台紙に貼り付いている形と、手に持った形を、はがれる瞬間につなぐ。
     private func vertices(_ layout: PeelLayout, _ outline: PeelOutline) -> [Vertex] {
@@ -297,8 +315,12 @@ final class PeelView: MTKView, MTKViewDelegate {
         commands.commit()
     }
 
+    /// 組み立てには時間がかかるので、1度だけにする。
+    private static var library: (any MTLLibrary)?
+
     private func prepare() {
-        guard let device, let library = try? device.makeLibrary(source: Self.shader, options: nil) else { return }
+        guard let device, let library = Self.library ?? (try? device.makeLibrary(source: Self.shader, options: nil)) else { return }
+        Self.library = library
         func state(_ vertex: String, _ fragment: String) -> (any MTLRenderPipelineState)? {
             let descriptor = MTLRenderPipelineDescriptor()
             (descriptor.vertexFunction, descriptor.fragmentFunction, descriptor.rasterSampleCount) = (library.makeFunction(name: vertex), library.makeFunction(name: fragment), sampleCount)

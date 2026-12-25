@@ -261,14 +261,15 @@ struct TexturePanel: View {
 
 struct FilterPanel: View {
     let model: StickerEditorModel
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let filter = model.filter
+        let filter = model.filter, height: CGFloat = typeSize.isAccessibilitySize ? 104 : 80
         VStack(spacing: DS.Space.s) {
             ScrollView(.horizontal) {
-                LazyHGrid(rows: [GridItem(.fixed(80), spacing: DS.Space.s), GridItem(.fixed(80))], spacing: DS.Space.m) { ForEach(FilterSettings.Kind.allCases) { swatch($0, filter) } }
+                LazyHGrid(rows: [GridItem(.fixed(height), spacing: DS.Space.s), GridItem(.fixed(height))], spacing: DS.Space.m) { ForEach(FilterSettings.Kind.allCases) { swatch($0, filter) } }
             }
-            .frame(height: 80 * 2 + DS.Space.s).scrollIndicators(.hidden).scrollClipDisabled()
+            .frame(height: height * 2 + DS.Space.s).scrollIndicators(.hidden).scrollClipDisabled()
             if filter.wrappedValue.kind != .none {
                 HStack(spacing: DS.Space.s) {
                     ParameterDeck(parameters: [.init(title: "強さ", value: filter.intensity, range: 0...1)], onCommit: model.commit)
@@ -288,7 +289,7 @@ struct FilterPanel: View {
                 }
                 .frame(width: 60, height: 60).clipShape(.rect(cornerRadius: DS.Radius.small))
                 .overlay { if isSelected { RoundedRectangle(cornerRadius: DS.Radius.small).strokeBorder(DS.Palette.active, lineWidth: 3) } }
-                Text(kind.displayName).font(.caption).lineLimit(1).minimumScaleFactor(0.6).frame(width: 72).foregroundStyle(isSelected ? DS.Palette.active : .secondary)
+                Text(kind.displayName).font(.caption).lineLimit(1).minimumScaleFactor(0.6).dynamicTypeSize(...DynamicTypeSize.accessibility2).frame(width: typeSize.isAccessibilitySize ? 132 : 72).foregroundStyle(isSelected ? DS.Palette.active : .secondary)
             }
         }
         .buttonStyle(.plain)
@@ -465,7 +466,7 @@ struct ActionGrid<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 130 : 76), spacing: DS.Space.s)], spacing: DS.Space.s) { content }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 130 : 76), spacing: DS.Space.s, alignment: .top)], spacing: DS.Space.s) { content }
     }
 }
 
@@ -473,11 +474,12 @@ struct ActionTileLabel: View {
     let title: String
     let symbol: String
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: DS.Space.xs) {
             OpticalIcon(symbol).font(.system(size: 20)).frame(height: 28) // 文字を大きくしても重ならないよう、大きさを固定する。
-            Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.caption).multilineTextAlignment(.center).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(.primary).padding(.horizontal, DS.Space.xs).padding(.vertical, DS.Space.s).frame(maxWidth: .infinity, minHeight: 68).tile()
         .opacity(isEnabled ? 1 : 0.4)

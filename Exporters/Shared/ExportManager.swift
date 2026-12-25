@@ -73,8 +73,6 @@ actor ExportManager {
         existingExport(pack, platform, options)?.1
     }
 
-    func calculateExportSize(_ export: PreparedExport) -> Int { export.totalSize }
-
     private func existingExport(_ pack: LocatedPack, _ platform: ExportPlatform, _ options: ExportOptions) -> (PreparedExport, URL)? {
         var candidates = [cacheDirectory(platform, pack.id)]
         if platform == .iMessage { candidates.append(layout.iMessagePack(pack.id)) }

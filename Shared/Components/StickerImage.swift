@@ -142,7 +142,7 @@ struct StickerImage: View {
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
 
     var body: some View {
-        if sticker.isAnimated && playsAnimatedImages {
+        if sticker.isAnimated && playsAnimatedImages && Preferences.shared.playsStickers {
             AnimatedStickerView(url: location.originalURL(sticker)).accessibilityHidden(true)
         } else {
             StickerThumbnail(url: location.thumbnailURL(sticker))

@@ -1,29 +1,37 @@
 import SwiftUI
 
-/// 作品の見本。画像を無地の面に大きく置く。
+/// 作品の見本。絵から取った淡い色に置いたシールに見せる。
 struct ProjectTile: View {
     let project: StudioProject
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
-            DS.Palette.quiet.aspectRatio(1, contentMode: .fit)
-                .overlay { StickerThumbnail(url: project.pack.stillURL(project.sticker), maxPixel: 500).padding(DS.Space.l) }
-                .clipShape(.rect(cornerRadius: DS.Radius.medium))
+            PackBackdrop(url: project.pack.stillURL(project.sticker)).aspectRatio(1, contentMode: .fit)
+                .overlay { StickerThumbnail(url: project.pack.stillURL(project.sticker), maxPixel: 500, isDieCut: true).shadow(DS.Shadow.cut).padding(DS.Space.m) }
+                .clipShape(.rect(cornerRadius: DS.Radius.art))
             ProjectCaption(project: project)
         }
         .contentShape(.rect)
     }
 }
 
+/// 編集中の印。
+struct DraftMark: View {
+    var body: some View { OpticalIcon("pencil").font(.caption.bold()).foregroundStyle(DS.Palette.ink).frame(width: 26, height: 26).background(DS.Palette.signal, in: .circle).accessibilityHidden(true) }
+}
+
 /// 名前と、最後に編集した時期。
 struct ProjectCaption: View {
     let project: StudioProject
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(project.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-            HStack(spacing: DS.Space.xs + 2) {
-                if project.isDraft { Circle().fill(DS.Palette.signal).strokeBorder(.primary.opacity(0.15)).frame(width: 9, height: 9); Text("編集中") }
+            Text(project.name).font(.footnote).lineLimit(1)
+            // 文字が大きいと1行に入らないので、時期を下に送る。
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: DS.Space.xs + 2))
+            layout {
+                if project.isDraft { HStack(spacing: DS.Space.xs + 2) { Circle().fill(DS.Palette.signal).strokeBorder(.primary.opacity(0.15)).frame(width: 9, height: 9); Text("編集中") } }
                 Text(project.date, format: .relative(presentation: .named))
             }
             .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -109,25 +117,34 @@ private struct ProjectLoader: ViewModifier {
     }
 }
 
-/// 最近の作品。シールに見立てて、背景を付けずに大小で並べる。すき間が空かない数だけ見せる。
+/// 横に送る並び。画面の端まで流れる。
+struct SideRow<Content: View>: View {
+    var spacing = DS.Space.l
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView(.horizontal) { LazyHStack(alignment: .top, spacing: spacing) { content }.scrollTargetLayout().padding(.vertical, DS.Space.s) }
+            .contentMargins(.horizontal, DS.Space.margin, for: .scrollContent).scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 最近の作品。編集中のものを先に、シールに見立てて並べる。
 struct RecentWorks: View {
     let projects: [StudioProject]
     let onOpenPack: (UUID) -> Void
     let onShowAll: () -> Void
 
     var body: some View {
-        let count = projects.count >= 6 ? 6 : projects.count >= 3 ? 3 : projects.count
-        PageSection(title: "最近の作品") {
-            MosaicLayout {
-                ForEach(Array(projects.prefix(count).enumerated()), id: \.element.id) { index, project in
+        let shown = Array((projects.filter(\.isDraft).prefix(3) + projects.filter { !$0.isDraft }).prefix(12))
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: onShowAll) { ShowAllHeading(title: "最近の作品") }.buttonStyle(.plain).accessibilityLabel("最近の作品、すべて表示").padding(.horizontal, DS.Space.margin)
+            SideRow(spacing: DS.Space.m) {
+                ForEach(shown) { project in
                     ProjectButton(project: project, onOpenPack: { onOpenPack(project.pack.id) }) {
-                        StickerThumbnail(url: project.pack.stillURL(project.sticker), maxPixel: index == 0 ? 640 : 320, isDieCut: true).shadow(DS.Shadow.cut)
+                        ProjectTile(project: project).frame(width: 168)
                     }
                 }
             }
-            .padding(.horizontal, DS.Space.margin)
-        } trailing: {
-            Button(action: onShowAll) { ShowAllLabel() }.accessibilityLabel("作品をすべて表示")
         }
     }
 }
@@ -176,7 +193,6 @@ struct ProjectsView: View {
 
     var body: some View {
         ScrollView { ProjectGrid(projects: visible, onOpenPack: onOpenPack).padding(.vertical, DS.Space.m) }
-            .background(DS.Palette.background)
             .overlay {
                 if projects?.isEmpty == true { ContentUnavailableView("作品がありません", systemImage: "photo") } else if projects != nil, visible.isEmpty { ContentUnavailableView.search(text: query) }
             }

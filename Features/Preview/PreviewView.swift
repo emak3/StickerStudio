@@ -17,16 +17,17 @@ struct PreviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.Space.l) {
-                PackBanner(located: located) { details }
+                heading
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.red).padding(.horizontal, DS.Space.margin)
                 }
                 VStack(alignment: .leading, spacing: DS.Space.s) {
                     if !choices.isEmpty {
-                        SectionTitle(title: "読み込むスタンプを選択") {
+                        PageHeading(title: "読み込むスタンプを選択") {
                             Button(selectsAll ? "選択を解除" : "すべて選択") { selection = selectsAll ? [] : choices }.font(.subheadline)
                                 .frame(minHeight: DS.Size.touch).contentShape(.rect)
                         }
+                        .padding(.horizontal, DS.Space.margin)
                     }
                     grid
                 }
@@ -34,7 +35,7 @@ struct PreviewView: View {
             .padding(.bottom, DS.Space.l)
         }
         .scrollEdgeEffectHidden(true, for: .bottom) // ボタンの後ろをぼかさず、中身をそのまま見せる。
-        .sensoryFeedback(.selection, trigger: selection)
+        .feedback(.selection, trigger: selection)
         .disabled(isSaving)
         .safeAreaInset(edge: .bottom) {
             Button(action: choices.isEmpty ? onOpenSaved : onAdd) {
@@ -46,6 +47,25 @@ struct PreviewView: View {
             .disabled(isSaving || (selection.isEmpty && !choices.isEmpty))
             .padding(.horizontal, DS.Space.margin).padding(.vertical, DS.Space.s)
         }
+    }
+
+    /// これから棚に並ぶ手帳と、その中身。
+    private var heading: some View {
+        let pack = located.pack
+        return VStack(alignment: .leading, spacing: DS.Space.m) {
+            HStack(alignment: .center, spacing: DS.Space.l) {
+                ClosedBook(located: located).frame(width: 118)
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    Text(pack.title).headline(.section).fixedSize(horizontal: false, vertical: true)
+                    Text(pack.author).font(.body.weight(.medium))
+                    Text(located.metaDescription).font(.footnote).foregroundStyle(DS.Palette.captionOnTone).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let summary = pack.summary { Text(summary).font(.subheadline) }
+            details
+        }
+        .padding(.horizontal, DS.Space.margin).padding(.top, DS.Space.l)
     }
 
     private var details: some View {

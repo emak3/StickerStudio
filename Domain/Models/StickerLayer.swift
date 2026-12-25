@@ -301,7 +301,6 @@ struct FrameMotion: Codable, Hashable, Sendable {
 enum SubjectKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case automatic, person, object
     var id: Self { self }
-    var displayName: String { switch self { case .automatic: "自動"; case .person: "人物"; case .object: "もの" } }
 }
 
 extension StickerEditDocument {

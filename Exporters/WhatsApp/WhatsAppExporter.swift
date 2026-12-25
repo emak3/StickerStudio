@@ -16,7 +16,6 @@ struct WhatsAppExporter: StickerExporter {
 
     let platform = ExportPlatform.whatsApp
 
-    func supportedFormats() -> [StickerImageFormat] { [.webp] }
 
     func capabilities() -> ExporterCapabilities {
         ExporterCapabilities(staticFormats: [.webp], animatedFormats: [.webp],

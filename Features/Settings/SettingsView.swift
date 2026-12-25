@@ -4,6 +4,11 @@ struct SettingsView: View {
     let environment: AppEnvironment
     @Environment(LibraryStore.self) private var library
     @AppStorage("autoPublishToiMessage") private var autoPublish = false
+    @AppStorage("studioAuthor") private var author = ""
+    @AppStorage(WhatsAppMargin.presetKey) private var margin = WhatsAppMargin.defaultPreset
+    @AppStorage(WhatsAppMargin.customKey) private var customMargin = WhatsAppMargin.defaultCustom
+    @Bindable private var preferences = Preferences.shared
+    @State private var confirmsReset = false
     @State private var usage: StorageUsage?
     @State private var icon = AppIcon.current
     @Environment(\.dismiss) private var dismiss
@@ -11,18 +16,31 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if UIApplication.shared.supportsAlternateIcons {
-                    Section {
+                Section("見た目") {
+                    NavigationLink { NotebookDesignView() } label: {
+                        LabeledContent("手帳のデザイン") { Text(preferences.paper.name) }
+                    }
+                    if UIApplication.shared.supportsAlternateIcons {
                         NavigationLink { AppIconView(icon: $icon) } label: {
                             LabeledContent("アプリアイコン") { Image(icon.preview).resizable().frame(width: 32, height: 32).accessibilityLabel(icon.name) }
                         }
                     }
+                    Picker("外観", selection: $preferences.appearance) { ForEach(AppAppearance.allCases) { Text($0.name).tag($0) } }
+                    Picker("ライブラリの手帳の大きさ", selection: $preferences.bookSize) { ForEach(BookSize.allCases) { Text($0.name).tag($0) } }
                 }
-                Section("ストレージ") {
-                    NavigationLink { StorageView(usage: $usage) } label: {
-                        LabeledContent("使用量", value: usage?.total.formattedBytes ?? "計算中…")
-                    }
-                    NavigationLink("履歴") { HistoryView() }
+                Section("表示") {
+                    Picker("最初に開く画面", selection: $preferences.startTab) { ForEach(AppRouter.Tab.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    Toggle("パックを開くとき表紙をめくる", isOn: $preferences.opensCover)
+                }
+                Section("動きと振動") {
+                    Toggle("動くスタンプを自動で再生", isOn: $preferences.playsStickers)
+                    Toggle("振動", isOn: $preferences.vibrates)
+                }
+                Section("スタンプの作成") {
+                    LabeledContent("作者の名前") { TextField("自分", text: $author).textContentType(.nickname).multilineTextAlignment(.trailing).submitLabel(.done) }
+                    Picker("編集画面の背景", selection: $preferences.desk) { ForEach(EditorDesk.allCases) { Text($0.name).tag($0) } }
+                    Toggle("中央や端、角度に吸い付ける", isOn: $preferences.snaps)
+                    Toggle("保存したらシールを貼る", isOn: $preferences.peelsAfterSaving)
                 }
                 Section("スタンプの読み込み") { Toggle("読み込んだらiMessageに追加", isOn: $autoPublish) }
                 Section("WhatsApp") { WhatsAppMarginPicker() }
@@ -31,16 +49,33 @@ struct SettingsView: View {
                         Text("この署名ではApp Groupを利用できません。App Groupを含むプロビジョニングプロファイルで署名し直すと、iMessageと共有シートを使えるようになります。")
                     }
                 }
+                Section("ストレージ") {
+                    NavigationLink { StorageView(usage: $usage) } label: {
+                        LabeledContent("使用量", value: usage.map { $0.total.formattedBytes } ?? "計算中…")
+                    }
+                    NavigationLink("履歴") { HistoryView() }
+                }
                 Section("このアプリについて") {
                     LabeledContent("バージョン", value: Self.version)
                     NavigationLink("プライバシー") { PrivacyView() }
                     NavigationLink("ライセンス") { LicensesView() }
+                }
+                Section {
+                    Button("設定を初期状態に戻す", role: .destructive) { confirmsReset = true }
+                        .confirmationDialog("設定を初期状態に戻しますか？", isPresented: $confirmsReset, titleVisibility: .visible) {
+                            Button("初期状態に戻す", role: .destructive, action: reset)
+                        } message: { Text("スタンプ、作者の名前、アプリアイコンはそのまま残ります。") }
                 }
             }
             .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完了", systemImage: "checkmark") { dismiss() } } }
             .task(id: library.packs) { await refresh() }
         }
+    }
+
+    private func reset() {
+        preferences.reset()
+        (autoPublish, margin, customMargin) = (false, WhatsAppMargin.defaultPreset, WhatsAppMargin.defaultCustom)
     }
 
     private func refresh() async { usage = await library.repository.storageUsage() }
@@ -57,6 +92,7 @@ struct StorageView: View {
     @State private var isConfirming = false
     @State private var isChecking = false
     @State private var report: IntegrityReport?
+    @State private var errorMessage: String?
 
     var body: some View {
         List {
@@ -88,19 +124,22 @@ struct StorageView: View {
         }
         .navigationTitle("ストレージ")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("問題が発生しました", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
     }
 
     private func clear() async {
-        do { try await library.repository.clearCache() } catch { library.errorMessage = error.localizedDescription }
+        do { try await library.repository.clearCache() } catch { errorMessage = error.localizedDescription }
         usage = await library.repository.storageUsage()
     }
 
     private func verify() async {
         isChecking = true
-        report = await library.repository.verifyIntegrity()
+        defer { isChecking = false }
+        do { report = try await library.repository.verifyIntegrity() } catch { (report, errorMessage) = (nil, error.localizedDescription); return }
         await library.reload()
         usage = await library.repository.storageUsage()
-        isChecking = false
     }
 
     private func summary(_ report: IntegrityReport) -> String {

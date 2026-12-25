@@ -41,7 +41,7 @@ struct FacePicker: View {
             }
         }
         .contentMargins(.horizontal, DS.Space.margin, for: .scrollContent).scrollIndicators(.hidden).scrollClipDisabled()
-        .sensoryFeedback(.selection, trigger: faces.selected?.id)
+        .feedback(.selection, trigger: faces.selected?.id)
         .sheet(isPresented: $editsMoods) { if let face = faces.selected { FaceMoodSheet(faceID: face.id) } }
         .alert("この顔を削除しますか？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { face in
             Button("削除", role: .destructive) { Task { await faces.remove(face) } }

@@ -6,18 +6,6 @@ import UIKit
 
 /// 画面の並べ方、テンプレート、パックの色合いのテスト。
 @Suite struct LayoutTests {
-    @Test func mosaicFramesDoNotOverlap() {
-        for count in 0...9 {
-            let frames = MosaicLayout.frames(count: count, width: 380, spacing: 12)
-            #expect(frames.count == count)
-            for (index, frame) in frames.enumerated() {
-                #expect(frame.minX >= 0 && frame.maxX <= 380.01)
-                for other in frames.dropFirst(index + 1) { #expect(frame.insetBy(dx: 0.1, dy: 0.1).intersects(other) == false) }
-            }
-        }
-        #expect(MosaicLayout.frames(count: 1, width: 380, spacing: 12)[0].width > 240)
-    }
-
     @Test func movesItems() {
         let items = [1, 2, 3, 4]
         #expect(items.moving([4], before: 1) == [4, 1, 2, 3])

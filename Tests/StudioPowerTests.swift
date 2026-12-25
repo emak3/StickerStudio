@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import Foundation
 import simd
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 @testable import UniversalStickerManager
@@ -313,14 +314,21 @@ private struct CircleSegmenter: TouchSegmenting {
         #expect(abs(zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } - curl.contact) < 1)
     }
 
-    /// 台紙とパックが重ならず、画面に収まる。指の下の場所を選ぶ。
-    @Test(arguments: [CGSize(width: 393, height: 852), CGSize(width: 852, height: 393), CGSize(width: 1024, height: 1366), CGSize(width: 375, height: 667)], [1, 5, 12])
-    func peelLayoutFits(_ size: CGSize, _ count: Int) {
-        let layout = PeelLayout(size: size, top: 20, bottom: 20, count: count), screen = CGRect(origin: .zero, size: size)
-        #expect(screen.contains(layout.paper) && screen.contains(layout.frame.right) && !layout.paper.intersects(layout.frame.right) && !layout.paper.intersects(layout.frame.left))
-        #expect(layout.cells.allSatisfy { layout.frame.leaf.contains($0) })
-        #expect(layout.cells.indices.allSatisfy { layout.cell(at: CGPoint(x: layout.cells[$0].midX, y: layout.cells[$0].midY)) == $0 })
-        #expect(layout.cell(at: CGPoint(x: layout.paper.midX, y: layout.paper.midY)) == nil)
+    /// シートと手帳が重ならず、手帳はパックの画面と同じ大きさ。指の下の場所を選び、端ではめくる。
+    @Test(arguments: [CGSize(width: 393, height: 852), CGSize(width: 852, height: 393), CGSize(width: 1024, height: 1366), CGSize(width: 375, height: 667)], [1, 5, 12, 40])
+    @MainActor func peelLayoutFits(_ size: CGSize, _ count: Int) throws {
+        let isLow = size.height < 500, insets = EdgeInsets(top: isLow ? 0 : 74, leading: 0, bottom: 20, trailing: 0), layout = PeelLayout(size: size, insets: insets, home: 20, isLow: isLow, heading: 76, count: count, hasNote: count == 1), screen = CGRect(origin: .zero, size: size), album = layout.album
+        #expect(album == AlbumLayout.fitting(size, insets: insets, home: 20, isLow: isLow, heading: 76, count: count, hasNote: count == 1))
+        #expect(screen.contains(layout.paper) && screen.contains(album.frame.right) && layout.paper.maxY < album.frame.right.minY + layout.drop)
+        #expect(album.frame.right.minY + layout.drop < size.height - 60, "スクロールする前から、手帳の上側が見える")
+        #expect(layout.cells.count == count && layout.cells.allSatisfy { album.frame.leaf.contains($0) || album.isSpread && album.frame.leftLeaf.contains($0) })
+        for index in 0..<count {
+            let middle = CGPoint(x: layout.cells[index].midX, y: layout.cells[index].midY)
+            #expect(layout.visible(at: index).contains(index) && layout.cell(at: middle, in: layout.visible(at: index)) == index && layout.turn(at: middle, from: index) == nil)
+        }
+        let edge = CGPoint(x: album.frame.right.maxX + 4, y: 200), next = layout.turn(at: edge, from: 0)
+        #expect((next != nil) == !layout.visible(at: 0).contains(count - 1), "続きがあるときだけめくる")
+        if let next { #expect(layout.visible(at: next).lowerBound == layout.visible(at: 0).upperBound && layout.turn(at: CGPoint(x: 0, y: 200), from: next) == 0) }
     }
 
     /// 手帳のページ割り。どのスタンプもちょうど1回ずつ出て、画面に収まる。横向きは見開きでページ数が偶数になる。

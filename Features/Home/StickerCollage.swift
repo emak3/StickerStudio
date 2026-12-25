@@ -8,32 +8,35 @@ struct StickerCollage: View {
     var isLanding = false
     /// 主役の動きを、休まずに再生するか。カードでは、ときどき動かす。
     var isPlaying = false
-    @State private var isVisible = false
-    @State private var isOnScreen = false
+    @State private var isOnScreen = true
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isPageVisible) private var isPageVisible
 
     /// 主役のまわりの位置と、傾きと、奥行き。端に少しかかるように置く。
     private static let places: [(x: Double, y: Double, size: Double, angle: Double, depth: Double)] = [
         (0.12, 0.13, 0.34, -16, 0.5), (0.90, 0.11, 0.36, 14, 0.6), (0.98, 0.45, 0.30, 20, 0.35), (0.01, 0.46, 0.31, -10, 0.4), (0.52, 0.03, 0.25, 6, 0.25)]
 
+    private var isLow: Bool { verticalSizeClass == .compact && !typeSize.isAccessibilitySize }
+
     var body: some View {
         GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
+            let side = min(proxy.size.width, proxy.size.height * (isLow ? 0.76 : 1)) // 低いカードでは、題名の分だけ絵を小さくする。
             ZStack {
                 ForEach(Array(zip(Self.places, collection.companions).enumerated()), id: \.offset) { index, item in
-                    CollageSticker(template: item.1, depth: item.0.depth, order: index, isLanding: isLanding, isVisible: isVisible)
+                    CollageSticker(template: item.1, depth: item.0.depth, order: index, isLanding: isLanding, isVisible: isPageVisible)
                         .frame(width: side * item.0.size, height: side * item.0.size)
                         .rotationEffect(.degrees(item.0.angle))
                         .position(x: proxy.size.width * item.0.x, y: proxy.size.height * item.0.y)
                 }
-                CollageSticker(template: main, depth: 1, order: Self.places.count, isLanding: isLanding, isVisible: isVisible, playback: !isOnScreen ? .none : isPlaying ? .always : .sometimes, side: 1_024)
+                CollageSticker(template: main, depth: 1, order: Self.places.count, isLanding: isLanding, isVisible: isPageVisible, playback: !(isOnScreen && isPageVisible) ? .none : isPlaying ? .always : .sometimes, side: 1_024)
                     .frame(width: side * 0.84, height: side * 0.84)
                     .id(main.id + main.art.rawValue)
                     .transition(.scale(scale: 1.25).combined(with: .opacity))
                     .position(x: proxy.size.width * 0.5, y: proxy.size.height * 0.41)
             }
         }
-        .background(Color(cgColor: collection.color.cgColor))
-        .onScrollVisibilityChange(threshold: 0.2) { isOnScreen = $0; if $0 { isVisible = true } }
+        .onScrollVisibilityChange(threshold: 0.2) { isOnScreen = $0 }
         .accessibilityHidden(true)
     }
 }
@@ -68,8 +71,8 @@ private struct CollageSticker: View {
         .scaleEffect(isDown ? 1 : 1.55).rotationEffect(.degrees(isDown ? 0 : 18)).opacity(isDown && shown != nil ? 1 : 0)
         // 手前のものほど速く流れ、重なりに奥行きが出る。
         .visualEffect { content, proxy in
-            let frame = proxy.frame(in: .scrollView(axis: .vertical)), middle = (proxy.bounds(of: .scrollView(axis: .vertical))?.height ?? 0) / 2
-            return content.offset(y: still ? 0 : max(-1, min(1, (frame.midY - middle * 0.7) / 600)) * 34 * (depth - 0.4))
+            let frame = proxy.frame(in: .scrollView(axis: .vertical)), middle = proxy.bounds(of: .scrollView(axis: .vertical)).map { $0.height / 2 }
+            return content.offset(y: still || middle == nil ? 0 : max(-1, min(1, (frame.midY - (middle ?? 0) * 0.7) / 600)) * 34 * (depth - 0.4))
         }
         .task(id: [template.id, template.art.rawValue, template.pose == nil ? "" : look.key] + template.texts) { if let new = await TemplatePreviews.image(template, look: look, side: side), !Task.isCancelled { image = new } }
         .onChange(of: isVisible && shown != nil, initial: true) { _, isReady in
@@ -78,7 +81,7 @@ private struct CollageSticker: View {
         }
     }
 
-    private var plays: Bool { template.motion != nil && playback != .none && !reduceMotion && playsAnimatedImages }
+    private var plays: Bool { template.motion != nil && playback != .none && !reduceMotion && playsAnimatedImages && Preferences.shared.playsStickers }
 
     private var loop: MotionLoop? { plays ? template.motion.map { MotionLoop(preset: $0, isResting: playback == .sometimes) } : nil }
 }

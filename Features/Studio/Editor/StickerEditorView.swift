@@ -20,6 +20,7 @@ struct StickerEditorView: View {
     /// 画像の場所。はがす動きを、同じ場所から始める。
     @State private var place = CGRect.zero
     @State private var peeling: PeelSticker?
+    @State private var isLeaving = false
     @State private var compareStart = Date.distantPast
     @State private var showsTemplates = false
     @State private var showsCanvas = false
@@ -60,10 +61,12 @@ struct StickerEditorView: View {
             .toolbar { toolbar }
         }
         .tint(DS.Palette.active)
-        .overlay { if let peeling, let savedPack { PeelScene(sticker: peeling, pack: savedPack, stickerID: model.stickerID, origin: place) { order in Task { await finish(order) } } } }
+        .opacity(isFinishing && peeling != nil ? 0 : 1) // 手帳に隠れている間に消し、入れ替わるときに透けないようにする。
+        .overlay { if let peeling, let savedPack { PeelScene(sticker: peeling, pack: savedPack, stickerID: model.stickerID, origin: place) { order in Task { await finish(order) } }.compositingGroup().opacity(isLeaving ? 0 : 1) } }
         .overlay { if let activity = model.activity { ActivityOverlay(message: activity, onCancel: model.canCancel ? { model.cancelWork() } : nil) } }
         .sheet(isPresented: Binding(get: { showsPanel && !isLandscape && !model.isEnteringText }, set: { _ in })) { sheet }
         .environment(memory)
+        .presentationBackground(peeling == nil ? AnyShapeStyle(.background) : AnyShapeStyle(.clear))
         .task {
             await model.load()
             if startsTyping, model.isLoaded, let text = model.document.layers.first(where: { $0.text != nil }) { model.choose(text.id); model.openHome(); model.editText() }
@@ -73,8 +76,8 @@ struct StickerEditorView: View {
         .onChange(of: scenePhase) { _, phase in if phase != .active { model.commit(); Task { await model.saveDraft() } } }
         .interactiveDismissDisabled()
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in model.releaseMemory() }
-        .sensoryFeedback(.selection, trigger: model.tool)
-        .sensoryFeedback(.success, trigger: savedCount)
+        .feedback(.selection, trigger: model.tool)
+        .feedback(.success, trigger: savedCount)
         .onChange(of: model.renamingLayer?.id) { if let layer = model.renamingLayer { name = layer.title } }
     }
 
@@ -272,7 +275,7 @@ struct StickerEditorView: View {
             savedPack = pack
             showsPanel = false
             // 動きを減らす設定やVoiceOverでは、そのまま閉じる。
-            if !reduceMotion, !UIAccessibility.isVoiceOverRunning, let sticker = await model.peel() { peeling = sticker } else { await finish(pack.pack.stickers.map(\.id)) }
+            if Preferences.shared.peelsAfterSaving, !reduceMotion, !UIAccessibility.isVoiceOverRunning, let sticker = await model.peel() { peeling = sticker } else { await finish(pack.pack.stickers.map(\.id)) }
         }
     }
 
@@ -280,13 +283,17 @@ struct StickerEditorView: View {
     private func finish(_ order: [String]) async {
         guard var pack = savedPack, !isFinishing else { return }
         isFinishing = true
-        library.focusedSticker = (pack.id, model.stickerID)
         if order != pack.pack.stickers.map(\.id) { do { pack = try await model.studio.reorder(pack.id, stickerIDs: order) } catch { model.errorMessage = error.localizedDescription } }
+        library.focusedSticker = (pack.id, model.stickerID)
         onClose(pack, true)
-        dismiss()
+        guard peeling != nil else { return dismiss() }
+        // 下の手帳が同じページを開くのを待ってから、重ねたまま入れ替える。
+        try? await Task.sleep(for: .milliseconds(650))
+        withAnimation(DS.Motion.quick) { isLeaving = true } completion: { withTransaction(\.disablesAnimations, true) { dismiss() } }
     }
 
     private func close(discarding: Bool) {
+        model.stopPlaying()
         Task {
             if discarding { await model.discard() } else { await model.saveDraft() }
             onClose(model.pack, false)

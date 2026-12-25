@@ -35,10 +35,6 @@ enum TextRenderer {
 
     static let roundedName = "system-rounded"
 
-    static func displayName(of name: String) -> String {
-        fonts.first { $0.name == name }?.displayName ?? UIFont(name: name, size: 12)?.familyName ?? "システム"
-    }
-
     static func font(_ style: TextStyle, size: CGFloat) -> UIFont {
         let system = UIFont.systemFont(ofSize: size, weight: style.isBold ? .heavy : .regular)
         var font: UIFont = switch style.fontName {

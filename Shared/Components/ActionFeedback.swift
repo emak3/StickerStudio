@@ -21,7 +21,7 @@ private struct ActionFeedback: ViewModifier {
                 }
             }
             .animation(.default, value: isVisible)
-            .sensoryFeedback(.success, trigger: trigger)
+            .feedback(.success, trigger: trigger)
             .task(id: trigger) {
                 guard trigger > 0 else { return }
                 isVisible = true

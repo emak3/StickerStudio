@@ -23,7 +23,7 @@ struct ExportView: View {
         .scrollEdgeEffectHidden(true, for: .bottom) // ボタンの後ろをぼかさず、中身をそのまま見せる。
         .safeAreaInset(edge: .bottom) { action }
         .task { await model.prepare(platform) }
-        .sensoryFeedback(.success, trigger: isPublished) { _, new in new }
+        .feedback(.success, trigger: isPublished) { _, new in new }
         .alert("書き出せませんでした", isPresented: Binding(get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(model.alertMessage ?? "") }

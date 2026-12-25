@@ -40,7 +40,8 @@ actor FileStickerLibrary: StickerLibraryRepository {
         try prepare()
         var report = IntegrityReport()
         var packs: [LocatedPack] = []
-        for directory in contents(layout.packs) {
+        // 読めないときに、空のライブラリとして扱わない。
+        for directory in try files.contentsOfDirectory(at: layout.packs, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
             guard let id = UUID(uuidString: directory.lastPathComponent) else { continue }
             report.checkedPacks += 1
             if let (pack, recovered) = readPack(id, in: directory) {
@@ -228,8 +229,8 @@ actor FileStickerLibrary: StickerLibraryRepository {
     }
 
     /// 管理情報だけでなく、参照先の画像が実在し、読めることまで確かめる。
-    func verifyIntegrity() -> IntegrityReport {
-        guard let packs = try? loadPacks() else { return lastReport }
+    func verifyIntegrity() throws -> IntegrityReport {
+        let packs = try loadPacks()
         var report = lastReport
         for located in packs {
             let broken = located.pack.stickers.contains { (try? ImageInspector.inspect(located.originalURL($0))) == nil }
