@@ -11,11 +11,12 @@ resources, base = root / "Resources", root / "Resources/AppIcon.icon"
 previews = resources / "Assets.xcassets/IconPreviews"
 standard = json.loads((base / "icon.json").read_text())
 bubble, face, fold = [(base / "Assets" / name).read_text() for name in ("1-sticker.svg", "2-face.svg", "3-fold.svg")]
-INK, NIGHT = "4A3200", ("3A3A3C", "1C1C1E")
+INK, NIGHT = "4A3200", "system-dark"  # Appleが用意している、ダークモード用の黒。
 
 
 def paint(colors):
     """色が1つならべた塗り、2つなら上から下へのグラデーション。"""
+    if colors == NIGHT: return colors
     if isinstance(colors, str): colors = (colors,)
     values = ["srgb:" + ",".join(f"{int(c[i:i + 2], 16) / 255:.5f}" for i in (0, 2, 4)) + ",1.00000" for c in colors]
     if len(values) == 1: return {"solid": values[0]}
@@ -80,7 +81,7 @@ for name, colors, ink, turned in [
     write("AppIcon" + name, colors, NIGHT, *sticker(bubble, fold, face, "FFFFFF", colors, ink, (turned, "FFFFFF")))
 yellow = ("FFDA3D", "FFB300")
 write("AppIconWhite", ("FFFFFF", "ECECF0"), ("F5F5F7", "D8D8DE"), *sticker(bubble, fold, face, yellow, yellow, INK, ("FFF3C9", "FFF3C9")))
-write("AppIconBlack", ("2C2C2E", "0A0A0C"), ("1C1C1E", "000000"), *sticker(bubble, fold, face, "FFFFFF", "F2F2F7", "1C1C1E", ("C9C9CF", "AEAEB4")))
+write("AppIconBlack", ("2C2C2E", "0A0A0C"), NIGHT, *sticker(bubble, fold, face, "FFFFFF", "F2F2F7", "1C1C1E", ("C9C9CF", "AEAEB4")))
 
 # ハート
 heart = [(512 + 23 * 16 * math.sin(t) ** 3, 486 - 23 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)))
